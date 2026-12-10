@@ -1,0 +1,52 @@
+[
+  {
+    "id": "tendai-grocery",
+    "name": "Tendai's Corner Grocery",
+    "business_type": "Neighbourhood grocery (tuckshop)",
+    "location": "Harare, Zimbabwe",
+    "profile": "healthy",
+    "description": "Busy daily trade, many small customers, steady growth.",
+    "file": "tendai-grocery.csv",
+    "transactions": 12851
+  },
+  {
+    "id": "amina-salon",
+    "name": "Amina Beauty Studio",
+    "business_type": "Hair & beauty salon",
+    "location": "Nairobi, Kenya",
+    "profile": "healthy",
+    "description": "Loyal repeat clients, closed Sundays, growing bookings.",
+    "file": "amina-salon.csv",
+    "transactions": 4359
+  },
+  {
+    "id": "chipo-agro",
+    "name": "Chipo Agro-Inputs",
+    "business_type": "Seed & fertiliser dealer",
+    "location": "Mutare, Zimbabwe",
+    "profile": "seasonal",
+    "description": "Strong planting-season peaks (Oct\u2013Jan), quiet dry season.",
+    "file": "chipo-agro.csv",
+    "transactions": 2665
+  },
+  {
+    "id": "joseph-veg",
+    "name": "Joseph Fresh Vegetables",
+    "business_type": "Market vegetable stall",
+    "location": "Lusaka, Zambia",
+    "profile": "risky",
+    "description": "Shrinking, irregular sales that depend on a few bulk buyers.",
+    "file": "joseph-veg.csv",
+    "transactions": 1657
+  },
+  {
+    "id": "quickcash-electronics",
+    "name": "QuickCash Phone Accessories",
+    "business_type": "Phone accessories kiosk",
+    "location": "Kampala, Uganda",
+    "profile": "fraudulent",
+    "description": "Looks profitable on paper, but inflows are inflated by circular and suspicious transfers.",
+    "file": "quickcash-electronics.csv",
+    "transactions": 9528
+  }
+]
