@@ -60,7 +60,7 @@ FACTORS: tuple[Factor, ...] = (
         lambda f: _clip(math.log10(max(f.avg_monthly_inflow, 1.0)), 2.0, 4.5),
         3.0,
         1.2,
-        "Healthy average monthly inflows of {v} show real trading capacity.",
+        "Average monthly inflows of {v} show real trading capacity.",
         "Average monthly inflows of {v} are low, limiting how much can be repaid.",
         lambda f: f"{f.avg_monthly_inflow:,.0f}",
     ),
