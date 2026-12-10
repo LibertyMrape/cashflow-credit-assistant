@@ -31,14 +31,16 @@ def main() -> None:
     for p in PROFILES:
         df = generate_merchant(p, months=args.months, seed=p.seed + args.seed)
         out = df.assign(timestamp=df["timestamp"].dt.strftime("%Y-%m-%d %H:%M:%S"))
-        out.to_csv(args.out / f"{p.id}.csv", index=False)
+        # Explicit LF line endings keep the files byte-identical across operating systems.
+        out.to_csv(args.out / f"{p.id}.csv", index=False, lineterminator="\n")
         if args.json:
             (args.out / f"{p.id}.json").write_text(
-                json.dumps({"merchant_name": p.name, "transactions": out.to_dict(orient="records")}, indent=1)
+                json.dumps({"merchant_name": p.name, "transactions": out.to_dict(orient="records")}, indent=1),
+                newline="\n",
             )
         index.append({**p.meta(), "file": f"{p.id}.csv", "transactions": len(df)})
         print(f"{p.id:24s} {p.profile:11s} {len(df):6d} transactions")
-    (args.out / "index.json").write_text(json.dumps(index, indent=2))
+    (args.out / "index.json").write_text(json.dumps(index, indent=2) + "\n", newline="\n")
 
 
 if __name__ == "__main__":
