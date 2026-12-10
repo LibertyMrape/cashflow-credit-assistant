@@ -1,0 +1,21 @@
+[project]
+name = "cashflow-credit-assistant-api"
+version = "0.1.0"
+description = "Explainable cash-flow credit scoring, safe loan sizing and fraud flags for African SMEs"
+requires-python = ">=3.12"
+license = "MIT"
+authors = [{ name = "Liberty Murape" }]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning:starlette.*", "ignore:Using `httpx`"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["B008", "E501"]  # FastAPI dependency defaults; line length is handled by `ruff format`
