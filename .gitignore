@@ -32,3 +32,6 @@ Thumbs.db
 # Tooling
 test-results/
 playwright-report/
+
+.vercel
+.env*.local

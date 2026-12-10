@@ -11,6 +11,8 @@
 [![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
 [![Tests](https://img.shields.io/badge/tests-92%20passing-brightgreen)](api/tests)
 
+**[▶ Try the live demo](https://cashflow-credit-assistant.vercel.app)** · [API docs](https://cashflow-credit-api.vercel.app/docs)
+
 ![Dashboard for a healthy grocery merchant](docs/screenshots/dashboard-healthy.png)
 
 </div>

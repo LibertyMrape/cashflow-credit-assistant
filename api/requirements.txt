@@ -1,3 +1,4 @@
+# Single source of truth is pyproject.toml; kept for pip/Docker users.
 fastapi>=0.115,<1.0
 uvicorn[standard]>=0.30
 pydantic>=2.7,<3

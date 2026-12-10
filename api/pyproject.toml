@@ -5,6 +5,18 @@ description = "Explainable cash-flow credit scoring, safe loan sizing and fraud 
 requires-python = ">=3.12"
 license = "MIT"
 authors = [{ name = "Liberty Murape" }]
+dependencies = [
+    "fastapi>=0.115,<1.0",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.7,<3",
+    "pandas>=2.2",
+    "numpy>=1.26",
+    "scikit-learn>=1.5",
+    "python-multipart>=0.0.9",
+]
+
+[tool.vercel]
+entrypoint = "app.main:app"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
