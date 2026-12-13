@@ -1,8 +1,9 @@
 import pytest
+from conftest import sign_in
 from fastapi.testclient import TestClient
 
 from app import applications as apps
-from app import db
+from app import db, users
 from app.config import reset_settings
 from app.main import app
 from app.security import limiter
@@ -16,8 +17,9 @@ def client(tmp_path, monkeypatch):
     monkeypatch.delenv("OFFICER_API_KEYS", raising=False)
     reset_settings()
     db.reset_cache()
+    users.reset_cache()
     limiter.reset()
-    yield TestClient(app)
+    yield sign_in(TestClient(app))
     reset_settings()
 
 
@@ -109,12 +111,25 @@ def test_invalid_phone_rejected(client):
     assert r.status_code == 422
 
 
-def test_api_key_enforced_when_configured(client, monkeypatch):
+def test_service_key_works_without_a_session(client, monkeypatch):
     monkeypatch.setenv("OFFICER_API_KEYS", "secret-1,secret-2")
     reset_settings()
-    assert client.get("/api/applications").status_code == 401
-    assert client.get("/api/applications", headers={"X-API-Key": "wrong"}).status_code == 401
-    assert client.get("/api/applications", headers={"X-API-Key": "secret-2"}).status_code == 200
+    anon = TestClient(app)
+    assert anon.get("/api/applications").status_code == 401
+    assert anon.get("/api/applications", headers={"X-API-Key": "wrong"}).status_code == 401
+    assert anon.get("/api/applications", headers={"X-API-Key": "secret-2"}).status_code == 200
+    # A service key acts as admin and records X-Officer in the audit trail.
+    row = _by_status(client, "in_review")
+    headers = {"X-API-Key": "secret-1", "X-Officer": "Batch script"}
+    r = anon.post(f"/api/applications/{row['id']}/decision", json={"action": "approve"}, headers=headers)
+    assert r.status_code == 200
+    event = anon.get(f"/api/applications/{row['id']}/audit", headers=headers).json()[-1]
+    assert (event["actor"], event["actor_role"]) == ("Batch script", "admin")
+
+
+def test_session_required_without_service_keys(client):
+    r = TestClient(app).get("/api/applications")
+    assert r.status_code == 401 and r.json()["detail"] == "Please sign in."
 
 
 def test_rate_limit(client, monkeypatch):

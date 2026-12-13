@@ -28,12 +28,21 @@ class Settings:
     database_path: str = field(default_factory=lambda: os.getenv("DATABASE_PATH", _default_db_path()))
     seed_demo_data: bool = field(default_factory=lambda: os.getenv("SEED_DEMO_DATA", "true").lower() != "false")
 
-    # Officer API keys. When empty the API runs in open "demo" mode.
+    # Service keys for scripts and server-to-server calls (X-API-Key + X-Officer, acting as admin).
+    # People sign in with an account instead; see app/auth.py.
     api_keys: list[str] = field(default_factory=lambda: _csv("OFFICER_API_KEYS"))
 
     cors_origins: list[str] = field(
         default_factory=lambda: _csv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")
     )
+
+    # Console accounts. Sessions slide: each use pushes the expiry SESSION_TTL_HOURS further out.
+    session_ttl_hours: float = field(default_factory=lambda: float(os.getenv("SESSION_TTL_HOURS", "12")))
+    # First admin for real deployments (SEED_DEMO_DATA=false). Created once if the email is not taken.
+    bootstrap_admin_email: str = field(default_factory=lambda: os.getenv("BOOTSTRAP_ADMIN_EMAIL", "").strip().lower())
+    bootstrap_admin_password: str = field(default_factory=lambda: os.getenv("BOOTSTRAP_ADMIN_PASSWORD", ""))
+    # Sign-in attempts per minute, counted separately per client IP and per email address.
+    rate_limit_login: int = field(default_factory=lambda: int(os.getenv("RATE_LIMIT_LOGIN_PER_MIN", "5")))
 
     # Requests per minute per client IP for the expensive endpoints.
     rate_limit_assess: int = field(default_factory=lambda: int(os.getenv("RATE_LIMIT_ASSESS_PER_MIN", "20")))
@@ -54,6 +63,7 @@ class Settings:
 
     @property
     def auth_enabled(self) -> bool:
+        """True when service keys are configured. Console sessions are always required."""
         return bool(self.api_keys)
 
 

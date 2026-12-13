@@ -1,15 +1,14 @@
-"""Authentication, rate limiting, security headers and request logging."""
+"""Rate limiting, security headers and request logging. Sign-in and roles live in auth.py."""
 
 from __future__ import annotations
 
-import hmac
 import logging
 import threading
 import time
 import uuid
 from collections import defaultdict, deque
 
-from fastapi import Header, HTTPException, Request
+from fastapi import HTTPException, Request
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import Response
 
@@ -17,28 +16,12 @@ from .config import get_settings
 
 log = logging.getLogger("cashflow.access")
 
-DEMO_ACTOR = "Demo officer"
-
 
 def client_ip(request: Request) -> str:
     forwarded = request.headers.get("x-forwarded-for", "")
     if forwarded:
         return forwarded.split(",")[0].strip()
     return request.client.host if request.client else "unknown"
-
-
-def require_officer(
-    x_api_key: str | None = Header(None, description="Officer API key (required when OFFICER_API_KEYS is set)"),
-    x_officer: str | None = Header(None, description="Display name of the acting officer, recorded in the audit trail"),
-) -> str:
-    """Dependency for officer endpoints. Returns the actor name for the audit trail."""
-    settings = get_settings()
-    actor = (x_officer or "").strip()[:80] or DEMO_ACTOR
-    if not settings.auth_enabled:
-        return actor
-    if not x_api_key or not any(hmac.compare_digest(x_api_key, k) for k in settings.api_keys):
-        raise HTTPException(status_code=401, detail="A valid X-API-Key header is required.")
-    return actor
 
 
 class RateLimiter:
