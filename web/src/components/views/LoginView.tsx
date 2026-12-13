@@ -227,7 +227,7 @@ export function LoginView() {
                     >
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-medium">Try as {ROLE_LABEL[d.role]}</span>
-                        <span className="block truncate text-xs text-muted-foreground">{ROLE_DESCRIPTION[d.role]}</span>
+                        <span className="block text-xs text-muted-foreground">{ROLE_DESCRIPTION[d.role]}</span>
                       </span>
                       {busy === d.role ? (
                         <Spinner className="text-muted-foreground" />

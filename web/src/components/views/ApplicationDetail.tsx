@@ -17,6 +17,7 @@ import { dateOnly, dateTime, merchantSlug, MODEL_META, money, pct, RISK_META } f
 import { useSession } from "@/lib/session";
 import type { Application, DecisionAction } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
+import { cn } from "@/lib/utils";
 
 import { AuditTimeline } from "../AuditTimeline";
 import { CashFlowChart } from "../CashFlowChart";
@@ -58,7 +59,12 @@ function DecisionButtons({ app, onPick }: { app: Application; onPick: (a: Decisi
         const allowed = perms ? perms.actions.includes(act) : true;
         if (allowed)
           return (
-            <Button key={act} variant={meta.variant} onClick={() => onPick(act)}>
+            <Button
+              key={act}
+              variant={meta.variant === "destructive" ? "outline" : meta.variant}
+              className={cn(meta.variant === "destructive" && "text-destructive hover:bg-destructive/10 hover:text-destructive")}
+              onClick={() => onPick(act)}
+            >
               {meta.label}
             </Button>
           );
@@ -68,7 +74,7 @@ function DecisionButtons({ app, onPick }: { app: Application; onPick: (a: Decisi
             <TooltipTrigger asChild>
               {/* A disabled button gets no pointer or focus events, so the wrapper carries the tooltip. */}
               <span tabIndex={0} className="inline-flex rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" aria-label={`${meta.label} is not available: ${reason}`}>
-                <Button variant={meta.variant} disabled tabIndex={-1} aria-hidden>
+                <Button variant={meta.variant === "destructive" ? "outline" : meta.variant} disabled tabIndex={-1} aria-hidden>
                   {meta.label}
                 </Button>
               </span>

@@ -174,7 +174,8 @@ npm run dev                        # http://localhost:3000
 
 Configuration lives in [`.env.example`](.env.example). Everything works **offline with no API keys**: the console opens
 with five demo applications and the WhatsApp bot runs in simulator mode. Set `OPENAI_API_KEY` only if you want the
-LLM-written merchant explanation. If the API runs elsewhere, set `API_URL` for the web server.
+LLM-written merchant explanation. If the API runs elsewhere, set `API_URL` for the web server. The console keeps the sign-in in an http-only
+`cca_session` cookie that is Secure outside development (`SESSION_COOKIE_SECURE=false` allows plain-HTTP intranet installs).
 
 Everyone signs in. With `SEED_DEMO_DATA=true` (the default) three demo accounts are created once:
 
