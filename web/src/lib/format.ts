@@ -24,10 +24,11 @@ export function monthLabel(month: string): string {
   return new Date(Date.UTC(y, m - 1, 1)).toLocaleString("en-US", { month: "short", year: "2-digit", timeZone: "UTC" });
 }
 
+/** Risk band colours: a status scale from lowest risk (A) to highest (E). */
 export const BAND_COLORS: Record<string, string> = {
   A: "#0b7a53",
-  B: "#3c9a5f",
-  C: "#b7892a",
+  B: "#3f9460",
+  C: "#b38418",
   D: "#c8642a",
   E: "#b42318",
 };
@@ -46,9 +47,7 @@ export const SEVERITY_TONE: Record<string, Tone> = {
   none: "positive",
 };
 
-export function cn(...classes: (string | false | null | undefined)[]): string {
-  return classes.filter(Boolean).join(" ");
-}
+export { cn } from "./utils";
 
 export function dateTime(iso: string | null | undefined): string {
   if (!iso) return "—";
@@ -101,3 +100,24 @@ export const RISK_META: Record<string, { label: string; tone: Tone }> = {
 };
 
 export type Tone = "neutral" | "positive" | "warning" | "danger" | "info" | "accent";
+
+export function initials(name: string | null | undefined): string {
+  if (!name) return "?";
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "?";
+  return ((parts[0][0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
+}
+
+/**
+ * Merchant id as the API builds it: a slug of the normalised merchant name (lower case,
+ * accents removed, runs of other characters turned into single hyphens). Used to link from
+ * an application to its merchant; the merchant page falls back to a search if it differs.
+ */
+export function merchantSlug(name: string): string {
+  return name
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}

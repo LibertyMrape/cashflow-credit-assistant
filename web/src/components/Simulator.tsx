@@ -1,13 +1,15 @@
 "use client";
 
-import { CheckCircle2, XCircle } from "lucide-react";
+import { CircleCheck, CircleX } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { Input } from "@/components/ui/input";
+import { Slider } from "@/components/ui/slider";
 import { api } from "@/lib/api";
 import { money, pct } from "@/lib/format";
 import type { Application, Simulation } from "@/lib/types";
 
-import { Alert, Badge, Field, Input } from "./ui";
+import { ErrorAlert, Field, ToneBadge } from "./shared";
 
 const VERDICT = {
   within_policy: { label: "Within policy", tone: "positive" as const },
@@ -45,48 +47,39 @@ export function Simulator({ app }: { app: Application }) {
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3">
         <Field label={`Amount (${app.currency})`} htmlFor="sim-amount">
-          <Input id="sim-amount" type="number" min={1} value={amount} onChange={(e) => setAmount(Number(e.target.value))} />
+          <Input id="sim-amount" type="number" inputMode="decimal" min={1} value={amount} onChange={(e) => setAmount(Number(e.target.value))} className="tabular-nums" />
         </Field>
         <Field label="Tenor (months)" htmlFor="sim-tenor">
-          <Input id="sim-tenor" type="number" min={1} max={36} value={tenor} onChange={(e) => setTenor(Number(e.target.value))} />
+          <Input id="sim-tenor" type="number" min={1} max={36} value={tenor} onChange={(e) => setTenor(Number(e.target.value))} className="tabular-nums" />
         </Field>
       </div>
-      <input
-        type="range"
-        min={100}
-        max={max}
-        step={50}
-        value={Math.min(amount, max)}
-        onChange={(e) => setAmount(Number(e.target.value))}
-        aria-label="Amount slider"
-        className="w-full accent-[var(--accent)]"
-      />
+      <Slider min={100} max={max} step={50} value={[Math.min(Math.max(amount, 100), max)]} onValueChange={([v]) => setAmount(v)} aria-label="Amount" />
 
-      {error && <Alert tone="danger">{error}</Alert>}
+      {error && <ErrorAlert title="Could not run the check">{error}</ErrorAlert>}
       {sim && (
         <div className="space-y-3" aria-live="polite">
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-fg-2">
-              {money(sim.instalment, sim.currency)}/month · {pct(sim.monthly_interest_rate, 1)} monthly
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm text-muted-foreground tabular-nums">
+              <span className="font-medium text-foreground">{money(sim.instalment, sim.currency)}</span>/month · {pct(sim.monthly_interest_rate, 1)} monthly
             </span>
-            <Badge tone={VERDICT[sim.verdict].tone}>{VERDICT[sim.verdict].label}</Badge>
+            <ToneBadge tone={VERDICT[sim.verdict].tone}>{VERDICT[sim.verdict].label}</ToneBadge>
           </div>
           <ul className="space-y-2">
             {sim.checks.map((c) => (
               <li key={c.key} className="flex gap-2 text-sm">
                 {c.passed ? (
-                  <CheckCircle2 aria-label="Passed" className="mt-0.5 h-4 w-4 shrink-0 text-positive" />
+                  <CircleCheck aria-label="Passed" className="mt-0.5 size-4 shrink-0 text-positive" />
                 ) : (
-                  <XCircle aria-label="Failed" className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
+                  <CircleX aria-label="Failed" className="mt-0.5 size-4 shrink-0 text-danger" />
                 )}
                 <span>
-                  <span className="font-medium text-fg">{c.label}</span>
-                  <span className="block text-xs text-muted">{c.detail}</span>
+                  <span className="font-medium">{c.label}</span>
+                  <span className="block text-xs text-muted-foreground">{c.detail}</span>
                 </span>
               </li>
             ))}
           </ul>
-          <p className="text-xs text-muted">Total repayable {money(sim.total_repayable, sim.currency)}.</p>
+          <p className="text-xs text-muted-foreground">Total repayable {money(sim.total_repayable, sim.currency)}.</p>
         </div>
       )}
     </div>

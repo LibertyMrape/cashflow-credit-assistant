@@ -1,7 +1,7 @@
 import { BAND_COLORS, pct } from "@/lib/format";
 import type { ScoreOut } from "@/lib/types";
 
-import { BandBadge } from "./ui";
+import { BandBadge } from "./shared";
 
 const CX = 120;
 const CY = 120;
@@ -45,26 +45,26 @@ export function ScoreGauge({ score }: { score: ScoreOut }) {
           />
         ))}
         <path d={arc(min, score.score, min, max)} stroke={color} strokeWidth={18} strokeLinecap="round" fill="none" />
-        <circle cx={marker.x} cy={marker.y} r={11} fill="var(--surface)" stroke={color} strokeWidth={4} />
-        <text x={CX} y={CY - 22} textAnchor="middle" className="fill-fg" style={{ fontSize: 44, fontWeight: 700 }}>
+        <circle cx={marker.x} cy={marker.y} r={11} fill="var(--card)" stroke={color} strokeWidth={4} />
+        <text x={CX} y={CY - 22} textAnchor="middle" className="fill-foreground" style={{ fontSize: 44, fontWeight: 700 }}>
           {score.score}
         </text>
-        <text x={CX} y={CY + 2} textAnchor="middle" className="fill-muted" style={{ fontSize: 12 }}>
+        <text x={CX} y={CY + 2} textAnchor="middle" className="fill-muted-foreground" style={{ fontSize: 12 }}>
           out of {max}
         </text>
-        <text x={CX - R} y={CY + 18} textAnchor="middle" className="fill-muted" style={{ fontSize: 10 }}>
+        <text x={CX - R} y={CY + 18} textAnchor="middle" className="fill-muted-foreground" style={{ fontSize: 10 }}>
           {min}
         </text>
-        <text x={CX + R} y={CY + 18} textAnchor="middle" className="fill-muted" style={{ fontSize: 10 }}>
+        <text x={CX + R} y={CY + 18} textAnchor="middle" className="fill-muted-foreground" style={{ fontSize: 10 }}>
           {max}
         </text>
       </svg>
       <div className="mt-1 flex items-center gap-2">
         <BandBadge band={score.band} />
-        <span className="text-sm font-medium text-fg">{score.band_label}</span>
+        <span className="text-sm font-medium text-foreground">{score.band_label}</span>
       </div>
-      <p className="mt-1 text-xs text-muted">
-        Estimated probability of default: <span className="font-semibold text-fg">{pct(score.probability_of_default, 1)}</span>
+      <p className="mt-1 text-xs text-muted-foreground">
+        Estimated probability of default: <span className="font-semibold text-foreground">{pct(score.probability_of_default, 1)}</span>
       </p>
     </div>
   );

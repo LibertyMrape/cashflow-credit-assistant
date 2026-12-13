@@ -1,48 +1,58 @@
 "use client";
 
-import {
-  Bar,
-  CartesianGrid,
-  ComposedChart,
-  Legend,
-  Line,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, XAxis, YAxis } from "recharts";
 
+import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { compact, money, monthLabel } from "@/lib/format";
 import type { MonthPoint } from "@/lib/types";
+
+const config = {
+  inflow: { label: "Money in", color: "var(--chart-1)" },
+  outflow: { label: "Money out", color: "var(--chart-2)" },
+  net: { label: "Net cash flow", color: "var(--chart-3)" },
+} satisfies ChartConfig;
 
 export function CashFlowChart({ data, currency, instalment }: { data: MonthPoint[]; currency: string; instalment: number }) {
   const rows = data.map((d) => ({ ...d, label: monthLabel(d.month) }));
   return (
-    <div className="h-72 w-full" role="img" aria-label="Monthly money in, money out and net cash flow">
-      <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={rows} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
-          <XAxis dataKey="label" tick={{ fontSize: 11, fill: "var(--muted)" }} tickLine={false} axisLine={false} />
-          <YAxis tickFormatter={(v: number) => compact(v)} tick={{ fontSize: 11, fill: "var(--muted)" }} tickLine={false} axisLine={false} width={48} />
-          <Tooltip
-            formatter={(value, name) => [money(Number(value), currency), String(name)]}
-            contentStyle={{ borderRadius: 8, borderColor: "var(--border)", background: "var(--surface)", color: "var(--fg)", fontSize: 12 }}
-          />
-          <Legend wrapperStyle={{ fontSize: 12 }} />
-          <Bar dataKey="inflow" name="Money in" fill="var(--chart-in)" radius={[4, 4, 0, 0]} maxBarSize={28} />
-          <Bar dataKey="outflow" name="Money out" fill="var(--chart-out)" radius={[4, 4, 0, 0]} maxBarSize={28} />
-          <Line dataKey="net" name="Net cash flow" stroke="var(--chart-line)" strokeWidth={2.5} dot={{ r: 3 }} type="monotone" />
-          {instalment > 0 && (
-            <ReferenceLine
-              y={instalment}
-              stroke="var(--warning)"
-              strokeDasharray="6 4"
+    <ChartContainer
+      config={config}
+      className="aspect-auto h-72 w-full"
+      role="img"
+      aria-label={`Monthly money in, money out and net cash flow over ${rows.length} months${instalment > 0 ? `, with the proposed instalment of ${money(instalment, currency)} marked` : ""}`}
+    >
+      <ComposedChart data={rows} margin={{ top: 10, right: 12, left: 0, bottom: 0 }} accessibilityLayer>
+        <CartesianGrid vertical={false} />
+        <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} />
+        <YAxis tickFormatter={(v: number) => compact(v)} tickLine={false} axisLine={false} width={48} />
+        <ChartTooltip
+          cursor={false}
+          content={
+            <ChartTooltipContent
+              formatter={(value, name, item) => (
+                <div className="flex w-full items-center gap-2">
+                  <span className="size-2.5 shrink-0 rounded-[2px]" style={{ backgroundColor: item.color }} />
+                  <span className="text-muted-foreground">{config[name as keyof typeof config]?.label ?? name}</span>
+                  <span className="ml-auto font-mono font-medium text-foreground tabular-nums">{money(Number(value), currency)}</span>
+                </div>
+              )}
             />
-          )}
-          <ReferenceLine y={0} stroke="var(--border-strong)" />
-        </ComposedChart>
-      </ResponsiveContainer>
-    </div>
+          }
+        />
+        <ChartLegend content={<ChartLegendContent />} />
+        <Bar dataKey="inflow" fill="var(--color-inflow)" radius={[4, 4, 0, 0]} maxBarSize={28} />
+        <Bar dataKey="outflow" fill="var(--color-outflow)" radius={[4, 4, 0, 0]} maxBarSize={28} />
+        <Line dataKey="net" stroke="var(--color-net)" strokeWidth={2} dot={{ r: 2.5 }} type="monotone" />
+        {instalment > 0 && (
+          <ReferenceLine
+            y={instalment}
+            stroke="var(--warning)"
+            strokeDasharray="6 4"
+            label={{ value: "Instalment", position: "insideTopRight", fill: "var(--warning)", fontSize: 11 }}
+          />
+        )}
+        <ReferenceLine y={0} stroke="var(--border)" />
+      </ComposedChart>
+    </ChartContainer>
   );
 }

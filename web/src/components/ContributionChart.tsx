@@ -1,30 +1,50 @@
 "use client";
 
-import { Bar, BarChart, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, Cell, ReferenceLine, XAxis, YAxis } from "recharts";
 
+import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import type { FactorContribution } from "@/lib/types";
+
+const config = {
+  points: { label: "Impact" },
+} satisfies ChartConfig;
 
 export function ContributionChart({ contributions }: { contributions: FactorContribution[] }) {
   const rows = [...contributions].sort((a, b) => b.points - a.points);
   return (
-    <div className="h-72 w-full" role="img" aria-label="Points each factor added to or removed from the score">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 16, left: 8, bottom: 4 }}>
-          <XAxis type="number" tick={{ fontSize: 11, fill: "var(--muted)" }} tickLine={false} axisLine={false} />
-          <YAxis type="category" dataKey="label" width={150} tick={{ fontSize: 11, fill: "var(--fg-2)" }} tickLine={false} axisLine={false} />
-          <Tooltip
-            formatter={(value) => [`${Number(value) > 0 ? "+" : ""}${Number(value).toFixed(1)} pts`, "Impact"]}
-            labelFormatter={(label) => String(label)}
-            contentStyle={{ borderRadius: 8, borderColor: "var(--border)", background: "var(--surface)", color: "var(--fg)", fontSize: 12 }}
-          />
-          <ReferenceLine x={0} stroke="var(--border-strong)" />
-          <Bar dataKey="points" radius={4} maxBarSize={18}>
-            {rows.map((r) => (
-              <Cell key={r.code} fill={r.points >= 0 ? "var(--positive)" : "var(--danger)"} />
-            ))}
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
+    <ChartContainer
+      config={config}
+      className="aspect-auto h-80 w-full"
+      role="img"
+      aria-label={`Points each factor added to or removed from the score: ${rows.map((r) => `${r.label} ${r.points > 0 ? "+" : ""}${r.points.toFixed(0)}`).join(", ")}`}
+    >
+      <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 16, left: 8, bottom: 4 }}>
+        <XAxis type="number" tickLine={false} axisLine={false} />
+        <YAxis type="category" dataKey="label" width={150} tickLine={false} axisLine={false} />
+        <ChartTooltip
+          cursor={false}
+          content={
+            <ChartTooltipContent
+              hideIndicator
+              formatter={(value) => (
+                <div className="flex w-full items-center justify-between gap-3">
+                  <span className="text-muted-foreground">Impact</span>
+                  <span className="font-mono font-medium text-foreground tabular-nums">
+                    {Number(value) > 0 ? "+" : ""}
+                    {Number(value).toFixed(1)} pts
+                  </span>
+                </div>
+              )}
+            />
+          }
+        />
+        <ReferenceLine x={0} stroke="var(--border)" />
+        <Bar dataKey="points" radius={4} maxBarSize={16}>
+          {rows.map((r) => (
+            <Cell key={r.code} fill={r.points >= 0 ? "var(--positive)" : "var(--danger)"} />
+          ))}
+        </Bar>
+      </BarChart>
+    </ChartContainer>
   );
 }
