@@ -165,8 +165,8 @@ async def _read_upload(file: UploadFile) -> bytes:
     if len(content) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="File too large (max 10 MB).")
     name = (file.filename or "").lower()
-    if name and not name.endswith((".csv", ".json", ".txt")):
-        raise HTTPException(status_code=415, detail="Upload a .csv or .json file.")
+    if name and "." in name and not name.endswith(ingest.SUPPORTED_EXTENSIONS):
+        raise HTTPException(status_code=415, detail=f"Upload a {ingest.SUPPORTED_LABEL} file.")
     return content
 
 
@@ -174,7 +174,7 @@ async def _read_upload(file: UploadFile) -> bytes:
     "/api/assess/upload", response_model=Assessment, tags=["assessment"], dependencies=[Depends(rate_limit("assess"))]
 )
 async def assess_upload(
-    file: UploadFile = File(..., description="CSV or JSON export of transactions"),
+    file: UploadFile = File(..., description="Statement as CSV, Excel (.xlsx), Word (.docx), PDF or JSON"),
     merchant_name: str = Form("Uploaded merchant", max_length=120),
     currency: str = Form("USD", min_length=3, max_length=3),
     llm: bool = Query(True),

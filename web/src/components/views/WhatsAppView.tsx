@@ -16,6 +16,7 @@ import { useSession } from "@/lib/session";
 import type { WaMessage } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 import { cn } from "@/lib/utils";
+import { STATEMENT_ACCEPT } from "@/lib/statement";
 
 import { Conversation } from "../Conversation";
 import { EmptyState, ErrorAlert, PageHeader, Panel, Spinner, ToneBadge } from "../shared";
@@ -273,14 +274,14 @@ export function WhatsAppView() {
                   void send(text, file);
                 }}
               >
-                <input ref={fileRef} id="wa-file" type="file" accept=".csv,.json,.txt" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+                <input ref={fileRef} id="wa-file" type="file" accept={STATEMENT_ACCEPT} className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
                 <label
                   htmlFor="wa-file"
                   className={cn(
                     "inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-accent",
                     file ? "text-primary" : "text-muted-foreground",
                   )}
-                  title={file ? file.name : "Attach a statement"}
+                  title={file ? file.name : "Attach a statement (PDF, Excel, Word or CSV)"}
                 >
                   <Paperclip aria-hidden className="size-4" />
                   <span className="sr-only">{file ? `Attached ${file.name}` : "Attach a statement"}</span>

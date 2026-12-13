@@ -4,7 +4,7 @@ It works "hand in hand" with the web console: the same assessment engine,
 the same applications table and the same audit trail. A merchant can
 
 * give consent (required before any personal data is processed),
-* send a mobile-money / sales statement (CSV or JSON) to apply,
+* send a mobile-money, bank or sales statement (PDF, Excel, Word or CSV) to apply,
 * or try a demo merchant,
 * check their score, loan offer, application status and repayment schedule,
 * ask a loan officer to call back,
@@ -63,7 +63,7 @@ CONSENT = (
 
 HELP = (
     "ℹ️ *How this works*\n"
-    "1. Export your statement as CSV (date, amount, in/out).\n"
+    "1. Download your statement as PDF, Excel, Word or CSV (it needs dates and amounts).\n"
     "2. Send it here as a document.\n"
     "3. I score your cash flow in seconds and a loan officer reviews the result.\n\n"
     "Your data is used for this assessment only. Reply *STOP* to opt out.\n\n" + MENU
@@ -142,7 +142,7 @@ class Bot:
         if state == "awaiting_demo_choice" and text.isdigit():
             return self._handle_demo_choice(phone, int(text))
         if state == "awaiting_statement" and text and not text.isdigit() and text not in START | {"help", "?", "demo"}:
-            return ["Please send your statement as a *document* (CSV or JSON), or reply *MENU* to go back."]
+            return ["Please send your statement as a *document* (PDF, Excel, Word or CSV), or reply *MENU* to go back."]
 
         if text in START:
             self._set(phone, state="menu")
@@ -160,7 +160,7 @@ class Bot:
         if text in {"5", "apply", "upload", "statement"}:
             self._set(phone, state="awaiting_statement")
             return [
-                "📄 Send your mobile-money or sales statement as a *document* (CSV or JSON, max 5 MB).\n\n"
+                "📄 Send your mobile-money or sales statement as a *document* (PDF, Excel, Word or CSV, max 5 MB).\n\n"
                 "It needs a date column and an amount column; in/out direction and customer are optional. "
                 "At least 10 transactions, ideally 6 months or more."
             ]
@@ -276,7 +276,9 @@ class Bot:
             name = (msg.profile_name or "").strip() or f"WhatsApp merchant {phone[-4:]}"
             app = apps.create_application(df, MerchantInfo(name=name), phone=phone, source="whatsapp", actor=BOT_ACTOR)
         except (ingest.IngestError, ProviderError) as exc:
-            return [f"I couldn't read that file: {exc}\n\nSend a CSV or JSON with a date and an amount column."]
+            return [
+                f"I couldn't read that file: {exc}\n\nSend a PDF, Excel, Word or CSV statement with dates and amounts."
+            ]
         except Exception:  # never leave the merchant without an answer
             log.exception("Statement processing failed")
             return ["Sorry, something went wrong while reading your statement. Please try again in a few minutes."]

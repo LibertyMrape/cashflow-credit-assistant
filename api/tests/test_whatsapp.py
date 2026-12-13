@@ -71,6 +71,28 @@ def test_statement_upload(client):
     assert "Statement received" in replies[0]
 
 
+def test_pdf_and_excel_statements_over_whatsapp(client):
+    from tests.test_documents import make_pdf, make_xlsx, statement_rows
+
+    say(client, "hi")
+    say(client, "yes")
+    say(client, "5")
+    replies = say(client, "", file=("march.pdf", make_pdf(statement_rows(), ruled=True), "application/pdf"))
+    assert "Statement received: 24 transactions" in replies[0]
+    say(client, "menu")
+    say(client, "5")
+    replies = say(client, "", file=("march.xlsx", make_xlsx(statement_rows()), "application/octet-stream"))
+    assert "Statement received: 24 transactions" in replies[0]
+
+
+def test_twilio_media_type_sets_the_extension():
+    from app.whatsapp.providers import _extension_for
+
+    assert _extension_for("application/pdf") == ".pdf"
+    assert _extension_for("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") == ".xlsx"
+    assert _extension_for("text/csv") == ".csv"
+
+
 def test_bad_statement_is_explained(client):
     say(client, "hi")
     say(client, "yes")

@@ -241,7 +241,7 @@ class TwilioProvider:
         if int(form.get("NumMedia", "0") or 0) > 0:
             msg.media_ref = form.get("MediaUrl0")
             msg.media_type = form.get("MediaContentType0")
-            msg.media_name = "statement.json" if "json" in (msg.media_type or "") else "statement.csv"
+            msg.media_name = "statement" + _extension_for(msg.media_type)
         return [msg]
 
     def _auth(self) -> str:
@@ -280,3 +280,16 @@ def provider_for(channel: str, settings: Settings | None = None) -> Provider:
     if channel == "twilio":
         return TwilioProvider(s)
     return SimulatorProvider()
+
+
+_MEDIA_EXTENSIONS = {
+    "application/pdf": ".pdf",
+    "application/json": ".json",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+}
+
+
+def _extension_for(media_type: str | None) -> str:
+    """Twilio sends no file name, only the media type. The file's own bytes are checked again when it is read."""
+    return _MEDIA_EXTENSIONS.get((media_type or "").split(";")[0].strip().lower(), ".csv")

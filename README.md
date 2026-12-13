@@ -266,8 +266,16 @@ curl -X POST http://localhost:8000/api/assess -H "Content-Type: application/json
 
 ### Input format
 
-Minimum columns: a **date/timestamp** and an **amount**. Optional: `direction` (`in`/`out`, `credit`/`debit`, or use signed
-amounts), `counterparty`, `channel`, `description`.
+Upload the statement the bank, wallet or till already gives you: **PDF, Excel (.xlsx), Word (.docx), CSV** or JSON, up to
+10 MB, in the console or as a WhatsApp document. The file type is read from the file itself, so a missing or wrong
+extension is fine.
+
+The importer finds the transaction table on its own: title rows, page headers repeated across a PDF, closing-balance
+lines and several sheets or tables are skipped or joined. It needs a **date** and either an **amount** or separate
+**money-in and money-out** columns (`Debit`/`Credit`, `Paid in`/`Paid out`, `Withdrawals`/`Deposits`). Optional:
+`direction` (`in`/`out`, `credit`/`debit`, or use signed amounts), `counterparty`, `channel`, `description`.
+Amounts like `1,250.50`, `$4.20`, `(212.50)` and `300.00 CR` are understood, and dates such as `13/03/2026` are read
+day-first. Scanned PDFs (pictures of pages) and old `.xls`/`.doc` files are refused with a clear message.
 
 ```csv
 timestamp,amount,direction,counterparty,channel,description

@@ -89,3 +89,25 @@ def test_assess_json(client):
 def test_assess_json_validation(client):
     r = client.post("/api/assess", json={"transactions": [{"timestamp": "2026-01-01", "amount": 1}]})
     assert r.status_code == 422
+
+
+def test_upload_excel_statement(client):
+    from tests.test_documents import make_xlsx, statement_rows
+
+    r = client.post(
+        "/api/assess/upload",
+        files={"file": ("statement.xlsx", make_xlsx(statement_rows()), "application/octet-stream")},
+        data={"merchant_name": "Excel Test"},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["features"]["transaction_count"] == 24
+
+
+def test_upload_pdf_statement(client):
+    from tests.test_documents import make_pdf, statement_rows
+
+    r = client.post(
+        "/api/assess/upload",
+        files={"file": ("statement.pdf", make_pdf(statement_rows(), ruled=True), "application/pdf")},
+    )
+    assert r.status_code == 200, r.text

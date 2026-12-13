@@ -53,4 +53,9 @@ def test_json_payload_shapes():
 
 def test_upload_rejects_unknown_extension():
     with pytest.raises(ingest.IngestError, match="Unsupported"):
-        ingest.from_upload("statement.pdf", b"%PDF")
+        ingest.from_upload("statement.zip", b"\x00\x01binary")
+
+
+def test_legacy_office_files_get_a_clear_message():
+    with pytest.raises(ingest.IngestError, match="xlsx"):
+        ingest.from_upload("statement.xls", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 100)

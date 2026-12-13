@@ -15,10 +15,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { PROFILE_TONE } from "@/lib/format";
+import { stripStatementExtension } from "@/lib/statement";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
 import { cn } from "@/lib/utils";
 
+import { StatementDropzone } from "../StatementDropzone";
 import { ErrorAlert, Field, NoAccess, PageHeader, Panel, Spinner, ToneBadge } from "../shared";
 
 const PHONE_HINT = "Optional. International format, for example +263 77 123 4567. Used for WhatsApp updates if the merchant opts in.";
@@ -76,7 +78,7 @@ function AssessForm() {
       else {
         const form = new FormData();
         form.append("file", file!);
-        form.append("merchant_name", name.trim() || file!.name.replace(/\.(csv|json|txt)$/i, ""));
+        form.append("merchant_name", name.trim() || stripStatementExtension(file!.name));
         if (businessType.trim()) form.append("business_type", businessType.trim());
         if (location.trim()) form.append("location", location.trim());
         form.append("currency", currency);
@@ -106,7 +108,7 @@ function AssessForm() {
               {(
                 [
                   ["sample", "Sample merchant", "Five synthetic merchants with known profiles", FileSpreadsheet],
-                  ["upload", "Upload a statement", "CSV or JSON export from a till or mobile-money wallet", Upload],
+                  ["upload", "Upload a statement", "PDF, Excel, Word or CSV from a bank, wallet or till", Upload],
                 ] as const
               ).map(([value, label, hint, Icon]) => (
                 <Label
@@ -180,21 +182,15 @@ function AssessForm() {
                   required
                   hint={
                     <>
-                      CSV, JSON or TXT up to 10 MB with timestamp, amount and direction columns.{" "}
+                      Bank, mobile-money or till statements as PDF, Excel, Word or CSV. It needs a date and an amount on
+                      each line, or separate money-in and money-out columns.{" "}
                       <a href="/statement-template.csv" download className="font-medium text-primary underline-offset-4 hover:underline">
                         Download a template
                       </a>
                     </>
                   }
                 >
-                  <Input
-                    id="file"
-                    type="file"
-                    accept=".csv,.json,.txt,text/csv,application/json,text/plain"
-                    onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                    aria-describedby="file-hint"
-                    className="cursor-pointer"
-                  />
+                  <StatementDropzone id="file" file={file} onChange={setFile} describedBy="file-hint" />
                 </Field>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="Merchant name" htmlFor="name" hint="Defaults to the file name">
