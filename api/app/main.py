@@ -8,7 +8,7 @@ import threading
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, PlainTextResponse, Response
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
 from . import __version__, db, ingest
@@ -77,6 +77,12 @@ officer = [Depends(require_officer), Depends(ensure_seeded)]
 
 
 # ================================================================== meta
+
+
+@app.get("/", include_in_schema=False)
+def root() -> RedirectResponse:
+    """The API has no UI of its own; send people who open it in a browser to the interactive docs."""
+    return RedirectResponse("/docs")
 
 
 @app.get("/health", tags=["meta"])

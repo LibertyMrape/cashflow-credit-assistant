@@ -179,6 +179,8 @@ LLM-written merchant explanation. If the API runs elsewhere, set `API_URL` for t
 To lock the console down, set `OFFICER_API_KEYS` on the API and the matching `API_KEY` on the web app. To connect real
 WhatsApp, follow [docs/WHATSAPP.md](docs/WHATSAPP.md).
 
+On Windows, `powershell -ExecutionPolicy Bypass -File scripts\dev.ps1` sets everything up and opens the API and the console in two windows (add `-ApiPort 8200 -WebPort 3200` if those ports are taken).
+
 A `Makefile` wraps the common commands: `make setup`, `make api`, `make web`, `make test`, `make lint`, `make samples`.
 
 ### Tests & checks
