@@ -1,6 +1,8 @@
 import { money, pct } from "@/lib/format";
 import type { CashFlowFeatures } from "@/lib/types";
 
+import { Stat } from "./ui";
+
 export function FeatureGrid({ f, currency }: { f: CashFlowFeatures; currency: string }) {
   const items: [string, string, string][] = [
     ["Avg monthly inflow", money(f.avg_monthly_inflow, currency), "Average money in per month"],
@@ -14,14 +16,10 @@ export function FeatureGrid({ f, currency }: { f: CashFlowFeatures; currency: st
     ["Top-3 payer share", pct(f.customer_concentration), `${f.unique_customers.toLocaleString()} distinct payers`],
   ];
   return (
-    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
       {items.map(([label, value, hint]) => (
-        <div key={label} className="rounded-xl bg-slate-50 p-3">
-          <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{label}</dt>
-          <dd className="mt-0.5 text-lg font-semibold tabular-nums text-slate-900">{value}</dd>
-          <dd className="text-xs text-slate-500">{hint}</dd>
-        </div>
+        <Stat key={label} label={label} value={value} hint={hint} />
       ))}
-    </dl>
+    </div>
   );
 }

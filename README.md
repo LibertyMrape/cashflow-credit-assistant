@@ -2,18 +2,18 @@
 
 # Cash-Flow Credit Assistant
 
-**Explainable credit scores, safe loan offers and fraud flags for African small businesses — built from the sales and mobile-money records they already have.**
+**A loan officer console and WhatsApp assistant for African small-business lending: explainable credit scores, safe loan offers, fraud checks and a full audit trail, built from the sales and mobile-money records merchants already have.**
 
 [![CI](https://github.com/LibertyMrape/cashflow-credit-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/LibertyMrape/cashflow-credit-assistant/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
-[![Tests](https://img.shields.io/badge/tests-92%20passing-brightgreen)](api/tests)
+[![Tests](https://img.shields.io/badge/tests-122%20passing-brightgreen)](api/tests)
 
 **[▶ Try the live demo](https://cashflow-credit-assistant.vercel.app)** · [API docs](https://cashflow-credit-api.vercel.app/docs)
 
-![Dashboard for a healthy grocery merchant](docs/screenshots/dashboard-healthy.png)
+![Loan officer console: portfolio overview](docs/screenshots/console-overview.png)
 
 </div>
 
@@ -33,29 +33,55 @@ This project turns that data into a lending decision a loan officer can trust *a
 
 ## Features
 
+**For loan officers (web console)**
+
+| | |
+|---|---|
+| 📈 **Portfolio overview** | Applications, approval rate, approved and disbursed volume, pipeline by status, risk mix and a "needs attention" queue. |
+| 🗂️ **Applications** | Every application from the web and WhatsApp, with status filters, search and CSV export (formula-safe). |
+| ⚖️ **Decisions with guard rails** | Approve, decline, refer, disburse or withdraw. Going beyond the model needs a written reason and is flagged as an override; the 1.5× sales exposure limit cannot be overridden. |
+| 🔍 **What-if simulator** | Try another amount or tenor and see each affordability check pass or fail before deciding. |
+| 📅 **Repayment schedule** | Month-by-month amortisation for the approved terms. |
+| 🧾 **Audit trail** | Every action, who took it, when and why, including WhatsApp consent and notifications. Printable report. |
+| 🌗 **Mature UI** | Design tokens, light and dark themes, keyboard and screen-reader friendly, responsive down to phones. |
+
+**For merchants (WhatsApp)**
+
+| | |
+|---|---|
+| 💬 **Self-service** | Score, offer, status, repayment schedule, apply with a statement, request an officer call-back. |
+| ✅ **Consent first** | Nothing is processed before the merchant replies YES; STOP opts out at any time. |
+| 🔔 **Decision alerts** | Officer decisions reach the merchant automatically, within WhatsApp's 24-hour rules. |
+| 🧪 **Simulator** | The whole bot runs inside the console without a WhatsApp account and never sends real messages. Meta Cloud API and Twilio are drop-in. |
+
+**Scoring engine (API)**
+
 | | |
 |---|---|
 | 📥 **Flexible ingestion** | CSV or JSON from mobile-money statements or sales logs. Recognises common column names (`date`/`time`, `type`=credit/debit, signed amounts, `customer`/`msisdn`…). |
-| 📊 **Cash-flow features** | Avg monthly inflow, volatility, growth trend, seasonality, in/out ratio, trading days, customer concentration, loss-making months. |
-| 🧮 **Transparent scorecard** | Additive logistic scorecard: every point is attributable to one factor, monotonic by construction (tested). |
-| 🗣️ **Reason codes** | Top drivers up and down (`CF01`–`CF09`) in plain English, plus a points-by-factor chart. |
-| 💰 **Safe loan sizing** | Instalment ≤ 30% of median net cash flow, worst-month stress test, exposure limit, risk-based tenor & price. |
-| 🚩 **Fraud detection** | Six explainable rules + an Isolation Forest over daily behaviour; high risk turns an offer into a manual referral. |
-| ✍️ **Merchant narrative** | Deterministic "explain it simply" text that works offline; optionally rewritten by an LLM if `OPENAI_API_KEY` is set. |
-| 🧪 **Synthetic data generator** | Seeded, realistic merchant archetypes: healthy, seasonal, risky and fraudulent. |
-| 🖥️ **Dashboard** | Next.js + Tailwind + Recharts: score gauge, loan card, cash-flow chart, reason codes, fraud evidence, CSV upload. |
+| 🧮 **Transparent scorecard** | Additive logistic scorecard over nine cash-flow factors: every point is attributable, monotonic by construction (tested). |
+| 💰 **Safe loan sizing** | Instalment ≤ 30% of median net cash flow, worst-month stress test, exposure limit, risk-based tenor and price. |
+| 🚩 **Fraud detection** | Six explainable rules plus an Isolation Forest over daily behaviour; high risk turns an offer into a manual referral. |
+| ✍️ **Merchant narrative** | Plain-language explanation that works offline; optionally rewritten by an LLM if `OPENAI_API_KEY` is set. |
+| 🔐 **Security** | Optional officer API keys, rate limits, signed webhooks, security headers, request ids, no PII in logs. |
 
 ## Screenshots
 
-| Seasonal agro-dealer (band B, approved) | Risky vegetable stall (band E, declined) |
+| Application review | Fraud referral |
 |---|---|
-| ![Seasonal merchant](docs/screenshots/seasonal-merchant.png) | ![Risky merchant declined](docs/screenshots/risky-merchant-declined.png) |
+| ![Application detail](docs/screenshots/application-detail.png) | ![Fraud referral](docs/screenshots/application-fraud-referral.png) |
 
-| Fraud flags with evidence | Upload your own CSV |
+| WhatsApp assistant (simulator) | Decision with written reason |
 |---|---|
-| ![Fraud flags](docs/screenshots/fraud-flags.png) | ![CSV upload](docs/screenshots/csv-upload.png) |
+| ![WhatsApp assistant](docs/screenshots/whatsapp-assistant.png) | ![Decision dialog](docs/screenshots/decision-dialog.png) |
 
-Screenshots were captured from the running app with Playwright ([`scripts/capture_screenshots.py`](scripts/capture_screenshots.py)).
+| Applications | New assessment |
+|---|---|
+| ![Applications](docs/screenshots/console-applications.png) | ![New assessment](docs/screenshots/new-assessment.png) |
+
+| Dark theme | Phone |
+|---|---|
+| ![Dark theme](docs/screenshots/console-dark.png) | ![Phone layout](docs/screenshots/mobile.png) |
 
 ### What the sample merchants get
 
@@ -76,24 +102,33 @@ best borrower, and only the fraud checks stop an automated offer.
 
 ```mermaid
 flowchart LR
-    subgraph Web["web/ · Next.js 16 (App Router, TS, Tailwind, Recharts)"]
-        UI[Dashboard<br/>pick sample · upload CSV/JSON]
+    subgraph Web["web/ · Next.js 16 console"]
+        UI[Overview · Applications · Detail<br/>New assessment · WhatsApp]
+        BFF[/api/backend proxy<br/>adds officer key server-side/]
+        UI --> BFF
     end
 
     subgraph API["api/ · FastAPI + pydantic v2"]
-        IN[ingest.py<br/>normalise columns] --> FE[features.py<br/>cash-flow features]
-        FE --> SC[scoring.py<br/>logistic scorecard<br/>+ reason codes]
-        IN --> FR[fraud.py<br/>6 rules + IsolationForest]
-        SC --> LO[loan.py<br/>affordability cap<br/>+ stress test]
-        FR --> LO
-        SC & LO & FR --> NA[narrative.py<br/>template / optional LLM]
+        SEC[security.py<br/>API keys · rate limits · headers] --> APPS
+        APPS[applications.py<br/>workflow · overrides · audit<br/>schedule · what-if] --> ENGINE
+        subgraph ENGINE[Scoring engine]
+            IN[ingest] --> FE[features] --> SC[scorecard + reasons]
+            IN --> FR[fraud rules + IsolationForest]
+            SC & FR --> LO[loan sizing + stress test] --> NA[narrative]
+        end
+        BOT[whatsapp/bot.py<br/>consent · menu · statements<br/>decision alerts] --> APPS
+        APPS --> DB[(SQLite<br/>applications · audit<br/>sessions · messages)]
+        BOT --> DB
     end
 
-    DATA[(data/samples<br/>synthetic CSVs)] --> IN
-    GEN[synth.py<br/>seeded generator] --> DATA
-    UI -- "GET /api/samples/{id}/assessment<br/>POST /api/assess/upload" --> API
+    BFF --> SEC
+    WA((Merchant on<br/>WhatsApp)) -- signed webhook --> PROV[providers.py<br/>simulator · Meta · Twilio] --> BOT
+    BOT -- replies, alerts --> PROV
     NA -. "only if OPENAI_API_KEY" .-> LLM[(LLM API)]
 ```
+
+The browser never calls the API directly: the console's own server forwards requests and adds the officer key, so
+secrets stay on the server.
 
 ## How scoring works
 
@@ -137,16 +172,19 @@ npm install
 npm run dev                        # http://localhost:3000
 ```
 
-Configuration lives in [`.env.example`](.env.example). Everything works **offline with no API keys**; set
-`OPENAI_API_KEY` only if you want the LLM-written merchant explanation. If the API runs elsewhere, set
-`NEXT_PUBLIC_API_URL` before building the web app.
+Configuration lives in [`.env.example`](.env.example). Everything works **offline with no API keys**: the console opens
+with five demo applications and the WhatsApp bot runs in simulator mode. Set `OPENAI_API_KEY` only if you want the
+LLM-written merchant explanation. If the API runs elsewhere, set `API_URL` for the web server.
+
+To lock the console down, set `OFFICER_API_KEYS` on the API and the matching `API_KEY` on the web app. To connect real
+WhatsApp, follow [docs/WHATSAPP.md](docs/WHATSAPP.md).
 
 A `Makefile` wraps the common commands: `make setup`, `make api`, `make web`, `make test`, `make lint`, `make samples`.
 
 ### Tests & checks
 
 ```bash
-cd api && pytest                    # 92 tests: ingestion, features, monotonicity, loan caps, every fraud rule, API
+cd api && pytest                    # 122 tests: engine, fraud rules, officer workflow, overrides, audit, WhatsApp bot and webhooks
 cd api && ruff check . && ruff format --check .
 cd web && npm run lint && npm run build
 ```
@@ -164,11 +202,25 @@ Interactive docs at `http://localhost:8000/docs` (OpenAPI generated from the pyd
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/health` | Liveness + whether the LLM narrative is enabled |
+| GET | `/health` | Liveness, database, auth mode and WhatsApp provider |
 | GET | `/api/samples` | List the synthetic sample merchants |
 | GET | `/api/samples/{id}/assessment` | Full assessment of a sample merchant |
 | POST | `/api/assess` | Assess a JSON list of transactions |
 | POST | `/api/assess/upload` | Assess an uploaded CSV / JSON file (multipart) |
+| GET | `/api/portfolio/summary` | Portfolio KPIs, pipeline and risk mix |
+| GET, POST | `/api/applications` | List (filter by `status`, search `q`) or open one from a sample |
+| POST | `/api/applications/upload` | Open an application from a statement (consent required) |
+| GET | `/api/applications/{id}` | Application with its full assessment and allowed actions |
+| POST | `/api/applications/{id}/decision` | Approve, decline, refer, disburse or withdraw |
+| POST | `/api/applications/{id}/simulate` | What-if on amount and tenor |
+| GET | `/api/applications/{id}/schedule` · `/audit` · `/conversation` | Repayment schedule, audit trail, WhatsApp thread |
+| POST | `/api/applications/{id}/callback/done` | Close a merchant call-back request |
+| GET | `/api/whatsapp/status` · `/conversations` | Provider setup and conversations |
+| POST | `/api/whatsapp/simulate` | Talk to the bot as a merchant, no real message sent |
+| GET, POST | `/webhooks/whatsapp/meta` | Meta Cloud API verification and signed inbound messages |
+| POST | `/webhooks/whatsapp/twilio` | Twilio signed inbound messages |
+
+Officer endpoints take `X-API-Key` when `OFFICER_API_KEYS` is set, and `X-Officer` for the name written to the audit trail.
 
 ```bash
 curl http://localhost:8000/health
@@ -208,12 +260,14 @@ timestamp,amount,direction,counterparty,channel,description
 ```
 cashflow-credit-assistant/
 ├── api/                  FastAPI service
-│   ├── app/              ingest · features · scoring · loan · fraud · narrative · synth · main
+│   ├── app/              engine (ingest · features · scoring · loan · fraud · narrative · synth)
+│   │                     console (applications · db · security · config · main)
+│   │   └── whatsapp/     bot · providers (simulator, Meta, Twilio)
 │   ├── scripts/          generate_samples.py
-│   └── tests/            pytest suite (92 tests)
-├── web/                  Next.js dashboard (App Router, TypeScript, Tailwind, Recharts)
+│   └── tests/            pytest suite (122 tests)
+├── web/                  Next.js 16 officer console (App Router, TypeScript, Tailwind 4, Recharts)
 ├── data/samples/         synthetic merchant CSVs + index.json
-├── docs/                 SCORING.md · FRAUD_RULES.md · screenshots/
+├── docs/                 SCORING.md · FRAUD_RULES.md · WHATSAPP.md · screenshots/
 ├── scripts/              capture_screenshots.py (Playwright)
 ├── docker-compose.yml
 └── .github/workflows/ci.yml
@@ -226,7 +280,11 @@ cashflow-credit-assistant/
 - [ ] Parsers for real statement exports (PDF/CSV) from common mobile-money and POS providers
 - [ ] Multi-currency normalisation and inflation adjustment
 - [ ] Repayment simulation over the offered tenor using the merchant's own cash-flow distribution
-- [ ] Loan-officer workflow: notes, overrides and an audit trail
+- [x] Loan-officer workflow: decisions, overrides with reasons and an audit trail
+- [x] WhatsApp assistant for merchants (simulator, Meta Cloud API, Twilio)
+- [x] Repayment schedule and what-if simulation
+- [ ] Officer sign-in with roles (maker and checker) instead of shared API keys
+- [ ] Postgres storage for multi-instance hosting
 - [ ] Merchant-facing narrative in local languages (Shona, Swahili, Ndebele, …)
 
 ## Disclaimer

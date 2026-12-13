@@ -25,27 +25,79 @@ export function monthLabel(month: string): string {
 }
 
 export const BAND_COLORS: Record<string, string> = {
-  A: "#059669",
-  B: "#16a34a",
-  C: "#ca8a04",
-  D: "#ea580c",
-  E: "#dc2626",
+  A: "#0b7a53",
+  B: "#3c9a5f",
+  C: "#b7892a",
+  D: "#c8642a",
+  E: "#b42318",
 };
 
-export const PROFILE_STYLES: Record<string, string> = {
-  healthy: "bg-emerald-50 text-emerald-700 ring-emerald-600/20",
-  seasonal: "bg-sky-50 text-sky-700 ring-sky-600/20",
-  risky: "bg-amber-50 text-amber-800 ring-amber-600/20",
-  fraudulent: "bg-rose-50 text-rose-700 ring-rose-600/20",
+export const PROFILE_TONE: Record<string, Tone> = {
+  healthy: "positive",
+  seasonal: "info",
+  risky: "warning",
+  fraudulent: "danger",
 };
 
-export const SEVERITY_STYLES: Record<string, string> = {
-  high: "bg-rose-100 text-rose-800 ring-rose-600/30",
-  medium: "bg-amber-100 text-amber-800 ring-amber-600/30",
-  low: "bg-slate-100 text-slate-700 ring-slate-500/30",
-  none: "bg-emerald-100 text-emerald-800 ring-emerald-600/30",
+export const SEVERITY_TONE: Record<string, Tone> = {
+  high: "danger",
+  medium: "warning",
+  low: "neutral",
+  none: "positive",
 };
 
 export function cn(...classes: (string | false | null | undefined)[]): string {
   return classes.filter(Boolean).join(" ");
 }
+
+export function dateTime(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+export function dateOnly(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
+export function relative(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return iso;
+  const mins = Math.round((Date.now() - then) / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins} min ago`;
+  const hrs = Math.round(mins / 60);
+  if (hrs < 24) return `${hrs} h ago`;
+  const days = Math.round(hrs / 24);
+  if (days < 30) return `${days} d ago`;
+  return dateOnly(iso);
+}
+
+export const STATUS_META: Record<string, { label: string; tone: Tone }> = {
+  in_review: { label: "In review", tone: "info" },
+  approved: { label: "Approved", tone: "positive" },
+  disbursed: { label: "Disbursed", tone: "accent" },
+  declined: { label: "Declined", tone: "danger" },
+  referred: { label: "Referred", tone: "warning" },
+  withdrawn: { label: "Withdrawn", tone: "neutral" },
+};
+
+export const MODEL_META: Record<string, { label: string; tone: Tone }> = {
+  approve: { label: "Approve", tone: "positive" },
+  refer: { label: "Refer", tone: "warning" },
+  decline: { label: "Decline", tone: "danger" },
+};
+
+export const RISK_META: Record<string, { label: string; tone: Tone }> = {
+  none: { label: "Clear", tone: "positive" },
+  low: { label: "Low", tone: "neutral" },
+  medium: { label: "Medium", tone: "warning" },
+  high: { label: "High", tone: "danger" },
+};
+
+export type Tone = "neutral" | "positive" | "warning" | "danger" | "info" | "accent";

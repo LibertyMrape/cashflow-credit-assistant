@@ -1,6 +1,8 @@
 import { BAND_COLORS, pct } from "@/lib/format";
 import type { ScoreOut } from "@/lib/types";
 
+import { BandBadge } from "./ui";
+
 const CX = 120;
 const CY = 120;
 const R = 96;
@@ -26,7 +28,7 @@ function arc(from: number, to: number, min: number, max: number) {
 
 export function ScoreGauge({ score }: { score: ScoreOut }) {
   const { min_score: min, max_score: max } = score;
-  const color = BAND_COLORS[score.band] ?? "#334155";
+  const color = BAND_COLORS[score.band] ?? "#5d6879";
   const marker = point(score.score, min, max);
 
   return (
@@ -37,37 +39,32 @@ export function ScoreGauge({ score }: { score: ScoreOut }) {
             key={band}
             d={arc(lo, hi, min, max)}
             stroke={BAND_COLORS[band]}
-            strokeOpacity={0.18}
+            strokeOpacity={0.2}
             strokeWidth={18}
             fill="none"
           />
         ))}
         <path d={arc(min, score.score, min, max)} stroke={color} strokeWidth={18} strokeLinecap="round" fill="none" />
-        <circle cx={marker.x} cy={marker.y} r={11} fill="white" stroke={color} strokeWidth={4} />
-        <text x={CX} y={CY - 22} textAnchor="middle" className="fill-slate-900" style={{ fontSize: 44, fontWeight: 700 }}>
+        <circle cx={marker.x} cy={marker.y} r={11} fill="var(--surface)" stroke={color} strokeWidth={4} />
+        <text x={CX} y={CY - 22} textAnchor="middle" className="fill-fg" style={{ fontSize: 44, fontWeight: 700 }}>
           {score.score}
         </text>
-        <text x={CX} y={CY + 2} textAnchor="middle" className="fill-slate-500" style={{ fontSize: 12 }}>
+        <text x={CX} y={CY + 2} textAnchor="middle" className="fill-muted" style={{ fontSize: 12 }}>
           out of {max}
         </text>
-        <text x={CX - R} y={CY + 18} textAnchor="middle" className="fill-slate-400" style={{ fontSize: 10 }}>
+        <text x={CX - R} y={CY + 18} textAnchor="middle" className="fill-muted" style={{ fontSize: 10 }}>
           {min}
         </text>
-        <text x={CX + R} y={CY + 18} textAnchor="middle" className="fill-slate-400" style={{ fontSize: 10 }}>
+        <text x={CX + R} y={CY + 18} textAnchor="middle" className="fill-muted" style={{ fontSize: 10 }}>
           {max}
         </text>
       </svg>
       <div className="mt-1 flex items-center gap-2">
-        <span
-          className="inline-flex h-7 w-7 items-center justify-center rounded-full text-sm font-bold text-white"
-          style={{ backgroundColor: color }}
-        >
-          {score.band}
-        </span>
-        <span className="font-medium text-slate-800">{score.band_label}</span>
+        <BandBadge band={score.band} />
+        <span className="text-sm font-medium text-fg">{score.band_label}</span>
       </div>
-      <p className="mt-1 text-xs text-slate-500">
-        Estimated probability of default: <span className="font-semibold text-slate-700">{pct(score.probability_of_default, 1)}</span>
+      <p className="mt-1 text-xs text-muted">
+        Estimated probability of default: <span className="font-semibold text-fg">{pct(score.probability_of_default, 1)}</span>
       </p>
     </div>
   );

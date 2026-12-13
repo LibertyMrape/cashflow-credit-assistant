@@ -2,7 +2,8 @@ FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    SAMPLES_DIR=/srv/data/samples
+    SAMPLES_DIR=/srv/data/samples \
+    DATABASE_PATH=/srv/state/cashflow-credit.db
 
 WORKDIR /srv/api
 COPY api/requirements.txt .
@@ -12,7 +13,7 @@ COPY api/app ./app
 COPY api/scripts ./scripts
 COPY data/samples /srv/data/samples
 
-RUN useradd --create-home appuser
+RUN useradd --create-home appuser && mkdir -p /srv/state && chown appuser:appuser /srv/state
 USER appuser
 
 EXPOSE 8000

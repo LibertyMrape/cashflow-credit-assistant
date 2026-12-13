@@ -113,3 +113,132 @@ export interface Assessment {
   fraud: { risk_level: "none" | "low" | "medium" | "high"; flags: FraudFlag[] };
   narrative: { text: string; source: "template" | "llm" };
 }
+
+// ---------------------------------------------------------------- officer console (api/app/applications.py)
+
+export type AppStatus = "in_review" | "approved" | "declined" | "referred" | "disbursed" | "withdrawn";
+export type DecisionAction = "approve" | "decline" | "refer" | "disburse" | "withdraw";
+
+export interface ApplicationSummary {
+  id: string;
+  reference: string;
+  merchant_name: string;
+  business_type: string | null;
+  location: string | null;
+  phone_masked: string | null;
+  currency: string;
+  source: string;
+  status: AppStatus;
+  model_decision: "approve" | "refer" | "decline";
+  score: number;
+  band: string;
+  fraud_risk: "none" | "low" | "medium" | "high";
+  offered_amount: number;
+  approved_amount: number | null;
+  needs_callback: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Application extends ApplicationSummary {
+  phone: string | null;
+  approved_tenor: number | null;
+  decision_reason: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  is_override: boolean;
+  allowed_actions: DecisionAction[];
+  assessment: Assessment;
+}
+
+export interface AuditEvent {
+  id: number;
+  at: string;
+  actor: string;
+  action: string;
+  detail: Record<string, unknown>;
+}
+
+export interface ScheduleRow {
+  n: number;
+  due_date: string;
+  opening_balance: number;
+  instalment: number;
+  interest: number;
+  principal: number;
+  closing_balance: number;
+}
+
+export interface Schedule {
+  amount: number;
+  tenor_months: number;
+  monthly_interest_rate: number;
+  instalment: number;
+  total_repayable: number;
+  total_interest: number;
+  currency: string;
+  rows: ScheduleRow[];
+}
+
+export interface Simulation {
+  amount: number;
+  tenor_months: number;
+  monthly_interest_rate: number;
+  instalment: number;
+  total_repayable: number;
+  share_of_median_net: number;
+  worst_month_coverage: number;
+  verdict: "within_policy" | "needs_override" | "outside_policy";
+  checks: { key: string; label: string; passed: boolean; detail: string }[];
+  currency: string;
+}
+
+export interface PortfolioSummary {
+  total_applications: number;
+  by_status: Record<string, number>;
+  approval_rate: number;
+  approved_volume: number;
+  disbursed_volume: number;
+  average_score: number;
+  fraud_referrals: number;
+  callbacks_requested: number;
+  score_distribution: Record<string, number>;
+  whatsapp_conversations: number;
+}
+
+export interface WaMessage {
+  id: number;
+  phone: string;
+  direction: "in" | "out";
+  body: string;
+  media_name: string | null;
+  channel: string;
+  status: string;
+  created_at: string;
+}
+
+export interface WaSession {
+  phone: string;
+  channel: string;
+  state: string;
+  consent: number | boolean | null;
+  consent_at: string | null;
+  application_id: string | null;
+  last_inbound_at: string | null;
+  updated_at: string;
+  last_message?: string | null;
+  message_count?: number;
+}
+
+export interface WhatsAppStatus {
+  active_provider: "simulator" | "meta" | "twilio";
+  providers: Record<string, { configured: boolean; webhook_url?: string }>;
+  decision_template: boolean;
+}
+
+export interface Health {
+  status: string;
+  auth_enabled?: boolean;
+  database?: string;
+  whatsapp_provider?: string;
+}

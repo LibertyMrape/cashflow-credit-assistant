@@ -1,0 +1,4 @@
+transaction_id,timestamp,amount,direction,counterparty,channel,description
+TX0001,2026-01-02 08:15:00,25.00,in,CUST-001,mobile_money,Customer payment
+TX0002,2026-01-02 09:40:00,12.50,in,CUST-002,pos,Customer payment
+TX0003,2026-01-02 17:05:00,140.00,out,SUPPLIER-01,bank,Stock purchase

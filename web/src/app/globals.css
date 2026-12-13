@@ -1,11 +1,129 @@
 @import "tailwindcss";
 
-@theme {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, "Cascadia Code", Menlo, Consolas, monospace;
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Design tokens. Every colour the console uses comes from these variables so light
+ * and dark themes stay in step and contrast stays at WCAG AA or better.
+ */
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-2: #f1f3f6;
+  --border: #e3e6eb;
+  --border-strong: #cfd4dc;
+  --fg: #0e1726;
+  --fg-2: #3b4656;
+  --muted: #5d6879;
+  --accent: #0b6e4f;
+  --accent-fg: #ffffff;
+  --accent-soft: #e5f3ee;
+  --ring: #1d8a66;
+  --positive: #0b7a53;
+  --positive-soft: #e3f4ec;
+  --warning: #9a5b00;
+  --warning-soft: #fdf1dc;
+  --danger: #b42318;
+  --danger-soft: #fdecea;
+  --info: #1e5bb8;
+  --info-soft: #e6eefb;
+  --chart-in: #1d8a66;
+  --chart-out: #c3cad5;
+  --chart-line: #0e1726;
+  --chart-grid: #e3e6eb;
+  --shadow: 0 1px 2px rgb(14 23 38 / 0.05), 0 1px 3px rgb(14 23 38 / 0.04);
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #0b0f14;
+  --surface: #11161d;
+  --surface-2: #171e27;
+  --border: #232c37;
+  --border-strong: #334050;
+  --fg: #e8edf3;
+  --fg-2: #c3ccd7;
+  --muted: #8d99a8;
+  --accent: #35c08f;
+  --accent-fg: #06140f;
+  --accent-soft: #10291f;
+  --ring: #4fd3a3;
+  --positive: #4cc995;
+  --positive-soft: #0f2a1f;
+  --warning: #f0b453;
+  --warning-soft: #2c210c;
+  --danger: #f2837a;
+  --danger-soft: #2f1513;
+  --info: #7fb0f5;
+  --info-soft: #13213a;
+  --chart-in: #35c08f;
+  --chart-out: #3a4654;
+  --chart-line: #e8edf3;
+  --chart-grid: #232c37;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-ring: var(--ring);
+  --color-positive: var(--positive);
+  --color-positive-soft: var(--positive-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --shadow-card: var(--shadow);
+}
+
+html {
+  background: var(--bg);
+  color: var(--fg);
 }
 
 body {
-  background: #f8fafc;
-  color: #0f172a;
+  font-feature-settings: "cv11", "ss01";
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--accent-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  html,
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+  .print\:break-inside-avoid {
+    break-inside: avoid;
+  }
 }
