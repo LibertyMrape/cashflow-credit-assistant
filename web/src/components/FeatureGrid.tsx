@@ -1,7 +1,7 @@
 import { money, pct } from "@/lib/format";
 import type { CashFlowFeatures } from "@/lib/types";
 
-import { Stat } from "./ui";
+import { Stat } from "./shared";
 
 export function FeatureGrid({ f, currency }: { f: CashFlowFeatures; currency: string }) {
   const items: [string, string, string][] = [

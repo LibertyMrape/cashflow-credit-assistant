@@ -1,6 +1,7 @@
 import { FileText } from "lucide-react";
 
-import { cn, dateTime } from "@/lib/format";
+import { dateTime } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import type { WaMessage } from "@/lib/types";
 
 /** Renders WhatsApp's own light formatting: *bold* and _italic_. */
@@ -23,7 +24,7 @@ export function Conversation({ messages, className }: { messages: WaMessage[]; c
             <div
               className={cn(
                 "max-w-[85%] rounded-2xl px-3 py-2 text-sm shadow-sm",
-                mine ? "rounded-br-md bg-[#d9fdd3] text-[#111b21] dark:bg-[#005c4b] dark:text-[#e9edef]" : "rounded-bl-md bg-surface text-fg ring-1 ring-line",
+                mine ? "rounded-br-md bg-[#d9fdd3] text-[#111b21] dark:bg-[#005c4b] dark:text-[#e9edef]" : "rounded-bl-md bg-card text-card-foreground ring-1 ring-border",
               )}
             >
               <span className="sr-only">{mine ? "Merchant: " : "Assistant: "}</span>

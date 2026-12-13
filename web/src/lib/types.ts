@@ -149,12 +149,21 @@ export interface Application extends ApplicationSummary {
   is_override: boolean;
   allowed_actions: DecisionAction[];
   assessment: Assessment;
+  /** What the signed-in user may do with this application (docs/ACCOUNTS.md). */
+  permissions?: ApplicationPermissions;
+}
+
+export interface ApplicationPermissions {
+  can_decide: boolean;
+  actions: DecisionAction[];
+  reason: string | null;
 }
 
 export interface AuditEvent {
   id: number;
   at: string;
   actor: string;
+  actor_role?: Role | null;
   action: string;
   detail: Record<string, unknown>;
 }
@@ -241,4 +250,95 @@ export interface Health {
   auth_enabled?: boolean;
   database?: string;
   whatsapp_provider?: string;
+  demo_accounts?: boolean;
+}
+
+// ---------------------------------------------------------------- accounts and profiles (docs/ACCOUNTS.md)
+
+export type Role = "admin" | "officer" | "viewer";
+
+export interface User {
+  id: number;
+  email: string;
+  name: string;
+  initials: string;
+  role: Role;
+  title: string | null;
+  phone: string | null;
+  branch: string | null;
+  /** USD; null means no limit (admins). */
+  approval_limit: number | null;
+  active: boolean;
+  created_at: string;
+  last_login_at: string | null;
+}
+
+export interface LoginResponse {
+  token: string;
+  expires_at: string;
+  user: User;
+}
+
+export interface ProfileUpdate {
+  name?: string;
+  title?: string | null;
+  phone?: string | null;
+  branch?: string | null;
+}
+
+export interface UserCreate {
+  email: string;
+  name: string;
+  role: Role;
+  password: string;
+  title?: string | null;
+  phone?: string | null;
+  branch?: string | null;
+  approval_limit?: number | null;
+}
+
+export interface UserUpdate {
+  name?: string;
+  role?: Role;
+  title?: string | null;
+  phone?: string | null;
+  branch?: string | null;
+  approval_limit?: number | null;
+  active?: boolean;
+}
+
+export interface MerchantSummary {
+  /** Stable slug of the normalised merchant name. */
+  id: string;
+  name: string;
+  phone: string | null;
+  sector: string | null;
+  location: string | null;
+  applications: number;
+  latest_status: AppStatus;
+  latest_score: number | null;
+  latest_band: string | null;
+  total_approved: number;
+  total_disbursed: number;
+  currency: string;
+  whatsapp_consent: boolean;
+  last_activity_at: string;
+}
+
+export interface MerchantProfile extends MerchantSummary {
+  /** Newest first. */
+  application_list: ApplicationSummary[];
+  whatsapp: { phone: string; consent: boolean; opted_out: boolean; last_message_at: string | null } | null;
+  /** Newest first, max 50, across all their applications. */
+  timeline: AuditEvent[];
+}
+
+export interface OrgSettings {
+  organisation_name: string;
+  currency: string;
+  default_tenor_months: number;
+  /** Default approval limit for new officers. */
+  officer_approval_limit: number;
+  /** Read only. */
+  whatsapp_provider: string;
 }

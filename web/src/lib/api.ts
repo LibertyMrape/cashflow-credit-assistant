@@ -4,19 +4,26 @@ import type {
   AuditEvent,
   DecisionAction,
   Health,
+  MerchantProfile,
+  MerchantSummary,
+  OrgSettings,
   PortfolioSummary,
+  ProfileUpdate,
   SampleSummary,
   Schedule,
   Simulation,
+  User,
+  UserCreate,
+  UserUpdate,
   WaMessage,
   WaSession,
   WhatsAppStatus,
 } from "./types";
 
 /**
- * All calls go through the console's own server route (/api/backend/...), which forwards
- * them to the FastAPI service and adds the officer API key on the server. The key never
- * reaches the browser.
+ * All calls go through the console's own server routes. /api/backend/... forwards to the
+ * FastAPI service with the session token from the httpOnly cookie; /api/session signs in
+ * and out. No token or key ever reaches browser JavaScript.
  */
 const BASE = "/api/backend";
 
@@ -29,36 +36,74 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
+/** Sends the browser to the sign-in page, keeping where the user was. */
+export function redirectToLogin() {
+  if (typeof window === "undefined") return;
+  const { pathname, search } = window.location;
+  if (pathname === "/login") return;
+  const next = `${pathname}${search}`;
+  // A full navigation on purpose: it drops every piece of client state from the ended session.
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  window.location.assign(`/login${next && next !== "/" ? `?next=${encodeURIComponent(next)}` : ""}`);
+}
+
+async function errorDetail(res: Response): Promise<string> {
+  let detail = `${res.status} ${res.statusText}`.trim();
+  try {
+    const body = await res.json();
+    if (typeof body?.detail === "string") detail = body.detail;
+    else if (Array.isArray(body?.detail)) detail = body.detail.map((d: { msg: string }) => d.msg).join("; ");
+  } catch {
+    /* non-JSON error body */
+  }
+  return detail;
+}
+
+async function request<T>(url: string, init: RequestInit | undefined, opts: { redirectOn401: boolean }): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${BASE}${path}`, { cache: "no-store", ...init });
+    res = await fetch(url, { cache: "no-store", credentials: "same-origin", ...init });
   } catch {
     throw new ApiError("Can't reach the credit service. Check your connection and try again.", 0);
   }
   if (!res.ok) {
-    let detail = `${res.status} ${res.statusText}`;
-    try {
-      const body = await res.json();
-      if (typeof body?.detail === "string") detail = body.detail;
-      else if (Array.isArray(body?.detail)) detail = body.detail.map((d: { msg: string }) => d.msg).join("; ");
-    } catch {
-      /* non-JSON error body */
-    }
+    const detail = await errorDetail(res);
+    if (res.status === 401 && opts.redirectOn401) redirectToLogin();
     throw new ApiError(detail, res.status);
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }
 
-const json = (body: unknown): RequestInit => ({
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify(body),
+const call = <T>(path: string, init?: RequestInit) => request<T>(`${BASE}${path}`, init, { redirectOn401: true });
+
+const send = (method: "POST" | "PATCH" | "DELETE", body?: unknown): RequestInit => ({
+  method,
+  headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+  body: body === undefined ? undefined : JSON.stringify(body),
 });
+const json = (body: unknown) => send("POST", body);
+
+const enc = encodeURIComponent;
+
+export const session = {
+  /** Current user, or null when signed out. Never redirects. */
+  current: async (): Promise<User | null> => {
+    try {
+      const r = await request<{ user: User }>("/api/session", undefined, { redirectOn401: false });
+      return r.user;
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) return null;
+      throw e;
+    }
+  },
+  signIn: (email: string, password: string) =>
+    request<{ user: User }>("/api/session", json({ email, password }), { redirectOn401: false }),
+  signOut: () => request<void>("/api/session", { method: "DELETE" }, { redirectOn401: false }),
+};
 
 export const api = {
-  health: () => call<Health>("/health"),
+  health: () => request<Health>(`${BASE}/health`, undefined, { redirectOn401: false }),
   samples: () => call<SampleSummary[]>("/api/samples"),
   portfolio: () => call<PortfolioSummary>("/api/portfolio/summary"),
   applications: (params: { status?: string; q?: string } = {}) => {
@@ -68,26 +113,38 @@ export const api = {
     const s = qs.toString();
     return call<ApplicationSummary[]>(`/api/applications${s ? `?${s}` : ""}`);
   },
-  application: (id: string) => call<Application>(`/api/applications/${encodeURIComponent(id)}`),
+  application: (id: string) => call<Application>(`/api/applications/${enc(id)}`),
   createFromSample: (sample_id: string, phone?: string) =>
     call<Application>("/api/applications", json({ sample_id, phone: phone || null })),
   createFromUpload: (form: FormData) => call<Application>("/api/applications/upload", { method: "POST", body: form }),
   decide: (id: string, body: { action: DecisionAction; amount?: number; tenor_months?: number; reason?: string }) =>
-    call<{ application: Application; whatsapp: Record<string, unknown> }>(
-      `/api/applications/${encodeURIComponent(id)}/decision`,
-      json(body),
-    ),
-  callbackDone: (id: string) =>
-    call<Application>(`/api/applications/${encodeURIComponent(id)}/callback/done`, { method: "POST" }),
-  audit: (id: string) => call<AuditEvent[]>(`/api/applications/${encodeURIComponent(id)}/audit`),
-  schedule: (id: string) => call<Schedule>(`/api/applications/${encodeURIComponent(id)}/schedule`),
+    call<{ application: Application; whatsapp: Record<string, unknown> }>(`/api/applications/${enc(id)}/decision`, json(body)),
+  callbackDone: (id: string) => call<Application>(`/api/applications/${enc(id)}/callback/done`, { method: "POST" }),
+  audit: (id: string) => call<AuditEvent[]>(`/api/applications/${enc(id)}/audit`),
+  schedule: (id: string) => call<Schedule>(`/api/applications/${enc(id)}/schedule`),
   simulate: (id: string, amount: number, tenor_months: number) =>
-    call<Simulation>(`/api/applications/${encodeURIComponent(id)}/simulate`, json({ amount, tenor_months })),
-  conversation: (id: string) => call<WaMessage[]>(`/api/applications/${encodeURIComponent(id)}/conversation`),
+    call<Simulation>(`/api/applications/${enc(id)}/simulate`, json({ amount, tenor_months })),
+  conversation: (id: string) => call<WaMessage[]>(`/api/applications/${enc(id)}/conversation`),
   waStatus: () => call<WhatsAppStatus>("/api/whatsapp/status"),
   waConversations: () => call<WaSession[]>("/api/whatsapp/conversations"),
   waConversation: (phone: string) =>
-    call<{ session: WaSession | null; messages: WaMessage[] }>(`/api/whatsapp/conversations/${encodeURIComponent(phone)}`),
-  waReset: (phone: string) => call<void>(`/api/whatsapp/conversations/${encodeURIComponent(phone)}`, { method: "DELETE" }),
+    call<{ session: WaSession | null; messages: WaMessage[] }>(`/api/whatsapp/conversations/${enc(phone)}`),
+  waReset: (phone: string) => call<void>(`/api/whatsapp/conversations/${enc(phone)}`, { method: "DELETE" }),
   waSend: (form: FormData) => call<{ phone: string; replies: string[] }>("/api/whatsapp/simulate", { method: "POST", body: form }),
+
+  // Accounts and profiles (docs/ACCOUNTS.md)
+  me: () => call<User>("/api/auth/me"),
+  updateMe: (body: ProfileUpdate) => call<User>("/api/me", send("PATCH", body)),
+  // A wrong current password must show as a form error, not end the session, so no redirect here.
+  changePassword: (current_password: string, new_password: string) =>
+    request<void>(`${BASE}/api/me/password`, json({ current_password, new_password }), { redirectOn401: false }),
+  users: () => call<User[]>("/api/users"),
+  createUser: (body: UserCreate) => call<User>("/api/users", json(body)),
+  updateUser: (id: number, body: UserUpdate) => call<User>(`/api/users/${id}`, send("PATCH", body)),
+  merchants: (q?: string) => call<MerchantSummary[]>(`/api/merchants${q ? `?q=${enc(q)}` : ""}`),
+  merchant: (id: string) => call<MerchantProfile>(`/api/merchants/${enc(id)}`),
+  settings: () => call<OrgSettings>("/api/settings"),
+  updateSettings: (body: Partial<Omit<OrgSettings, "whatsapp_provider">>) => call<OrgSettings>("/api/settings", send("PATCH", body)),
 };
+
+export const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
