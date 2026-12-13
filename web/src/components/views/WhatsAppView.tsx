@@ -1,13 +1,12 @@
 "use client";
 
-import { ChevronLeft, Circle, CircleCheck, Eye, FileText, Info, Paperclip, RotateCcw, Send, X } from "lucide-react";
+import { BadgeCheck, Camera, ChevronLeft, Circle, CircleCheck, Eye, FileText, Info, Lock, Mic, Phone as PhoneIcon, Plus, RotateCcw, SendHorizontal, Video, X } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -20,7 +19,8 @@ import { cn } from "@/lib/utils";
 import { STATEMENT_ACCEPT } from "@/lib/statement";
 
 import { Conversation } from "../Conversation";
-import { EmptyState, ErrorAlert, PageHeader, Panel, Spinner, ToneBadge } from "../shared";
+import { PhoneFrame } from "../PhoneFrame";
+import { ErrorAlert, PageHeader, Panel, Spinner, ToneBadge } from "../shared";
 
 // A made-up number reserved for the simulator. It is never sent to WhatsApp.
 const TEST_PHONE = "+263710000999";
@@ -210,14 +210,15 @@ export function WhatsAppView() {
     </>
   );
 
-  const headerButton = "inline-flex items-center justify-center gap-1 rounded-full bg-white/15 text-xs font-medium whitespace-nowrap outline-none hover:bg-white/25 focus-visible:ring-2 focus-visible:ring-white/60 active:bg-white/30";
+  const tint = "text-[#008069] dark:text-[#25d366]";
+  const iconButton = cn("inline-flex size-9 shrink-0 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#008069]/40 active:bg-black/5 dark:active:bg-white/10", tint);
 
   return (
     <>
       <div className="hidden md:block">
         <PageHeader
           title="WhatsApp assistant"
-          description="Merchants check their score, offer, status and repayments, send a statement or ask for a call-back. Try it here exactly as a merchant would."
+          description="Merchants check their score, offer, status and repayments, send a statement or ask for a call-back. Try it here exactly as a merchant would on their phone."
         />
       </div>
 
@@ -228,159 +229,187 @@ export function WhatsAppView() {
           </Panel>
         </div>
 
-        {/* On a phone the chat is the whole screen, between the top bar and the tab bar, like WhatsApp itself. */}
-        <Card
-          className={cn(
-            "flex min-w-0 flex-col gap-0 overflow-hidden py-0",
-            "-mx-4 -mt-5 -mb-[1.875rem] h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-7.125rem)] rounded-none border-0 shadow-none",
-            "md:mx-0 md:mt-0 md:mb-0 md:h-auto md:rounded-xl md:border md:shadow-sm",
-          )}
-          role="region"
-          aria-labelledby="chat-h"
-        >
-          <div className="flex items-center gap-2 bg-[#075e54] px-2 py-2.5 text-white md:gap-3 md:px-4 md:py-3 dark:bg-[#1f2c34]">
-            <button type="button" onClick={() => setListOpen(true)} className={cn(headerButton, "size-9 shrink-0 bg-transparent md:hidden")} aria-label="All conversations">
-              <ChevronLeft aria-hidden className="size-6" />
-            </button>
-            <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white/20 text-sm font-semibold md:hidden">
-              CC
-            </span>
-            <div className="min-w-0 flex-1">
-              <h2 id="chat-h" className="truncate text-[15px] font-semibold md:text-sm">
-                Cashflow Credit assistant
-              </h2>
-              <p className="truncate text-xs opacity-80">
-                {phone} · {realChannel ? channel : "simulator"}
-              </p>
+        <section aria-labelledby="chat-h" className="min-w-0">
+          {/* Controls for the officer sit beside the phone, not inside it, so the phone shows only what a merchant sees. */}
+          <div className="mb-4 hidden flex-wrap items-center justify-between gap-2 md:flex">
+            <div className="flex min-w-0 items-center gap-2 text-sm">
+              <span className="text-muted-foreground">Merchant</span>
+              <span className="truncate font-mono text-xs">{phone}</span>
+              <ToneBadge tone={realChannel ? "positive" : "info"}>{realChannel ? channel : "simulator"}</ToneBadge>
             </div>
-            <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
+            <div className="flex items-center gap-2">
               {linked && (
-                <Link href={`/applications/${linked}`} className={cn(headerButton, "h-8 px-3 md:h-auto md:rounded-md md:px-2 md:py-1")} aria-label="View application">
-                  <FileText aria-hidden className="size-3.5 md:hidden" />
-                  <span className="hidden md:inline">View application</span>
-                </Link>
+                <Button asChild size="sm" variant="outline">
+                  <Link href={`/applications/${linked}`}>
+                    <FileText aria-hidden /> View application
+                  </Link>
+                </Button>
               )}
               {!readOnly && (
-                <button type="button" onClick={reset} className={cn(headerButton, "size-8 md:size-auto md:rounded-md md:px-2 md:py-1")} aria-label="Reset conversation">
-                  <RotateCcw aria-hidden className="size-3.5 md:size-3" />
-                  <span className="hidden md:inline">Reset</span>
-                </button>
-              )}
-              <button type="button" onClick={() => setInfoOpen(true)} className={cn(headerButton, "size-8 md:hidden")} aria-label="Connection status">
-                <Info aria-hidden className="size-4" />
-              </button>
-            </div>
-          </div>
-
-          <div
-            ref={boxRef}
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#efeae2] px-3 py-4 md:h-[460px] md:flex-none md:p-4 dark:bg-[#0b141a]"
-            aria-live="polite"
-          >
-            {thread.loading && !thread.data ? (
-              <Skeleton className="h-full bg-black/5" />
-            ) : thread.error ? (
-              <ErrorAlert title="Could not load the conversation">{thread.error.message}</ErrorAlert>
-            ) : messages.length === 0 ? (
-              <EmptyState title="Start the conversation" className="rounded-lg bg-background/80">
-                {canWork ? "Send “Hi” to see the welcome and consent message, then “DEMO” to link a sample merchant." : "No messages on this number yet."}
-              </EmptyState>
-            ) : (
-              <Conversation messages={messages} />
-            )}
-          </div>
-
-          {readOnly ? (
-            <p className="flex items-center gap-2 border-t p-4 text-sm text-muted-foreground">
-              <Eye aria-hidden className="size-4 shrink-0" />
-              {realChannel
-                ? "This is a real WhatsApp conversation. It is read-only here; officers reply from the application."
-                : sessionStatus === "loading"
-                  ? "Loading your permissions…"
-                  : "Your role is read-only, so you can follow conversations but not send test messages."}
-            </p>
-          ) : (
-            <div className="space-y-2 border-t bg-background pt-2 pb-2 md:p-3">
-              <div
-                className="no-scrollbar flex gap-1.5 overflow-x-auto px-3 md:flex-wrap md:overflow-visible md:px-0"
-                role="group"
-                aria-label="Quick replies"
-              >
-                {QUICK.map((q) => (
-                  <Button
-                    key={q}
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => send(q)}
-                    className="h-8 shrink-0 rounded-full px-3 text-[13px] md:h-7 md:px-2.5 md:text-xs"
-                  >
-                    {q}
-                  </Button>
-                ))}
-              </div>
-              {error && (
-                <div className="px-3 md:px-0">
-                  <ErrorAlert title="Message not sent">{error}</ErrorAlert>
-                </div>
-              )}
-              {file && (
-                <div className="mx-3 flex items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-xs md:mx-0">
-                  <FileText aria-hidden className="size-4 shrink-0 text-primary" />
-                  <span className="min-w-0 flex-1 truncate">{file.name}</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFile(null);
-                      if (fileRef.current) fileRef.current.value = "";
-                    }}
-                    className="rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-                    aria-label="Remove attachment"
-                  >
-                    <X aria-hidden className="size-3.5" />
-                  </button>
-                </div>
-              )}
-              <form
-                className="flex items-center gap-1.5 px-2 md:gap-2 md:px-0"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void send(text, file);
-                }}
-              >
-                <input ref={fileRef} id="wa-file" type="file" accept={STATEMENT_ACCEPT} className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-                <label
-                  htmlFor="wa-file"
-                  className={cn(
-                    "inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-accent md:size-9 md:rounded-md",
-                    file ? "text-primary" : "text-muted-foreground",
-                  )}
-                  title={file ? file.name : "Attach a statement (PDF, Excel, Word or CSV)"}
-                >
-                  <Paperclip aria-hidden className="size-5 md:size-4" />
-                  <span className="sr-only">{file ? `Attached ${file.name}` : "Attach a statement"}</span>
-                </label>
-                <label htmlFor="wa-text" className="sr-only">
-                  Message
-                </label>
-                <Input
-                  id="wa-text"
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  placeholder={file ? "Add a note, or just send" : "Message"}
-                  maxLength={1000}
-                  autoComplete="off"
-                  enterKeyHint="send"
-                  className="h-10 rounded-full bg-muted/60 px-4 md:h-9 md:rounded-md md:bg-transparent md:px-3"
-                />
-                <Button type="submit" size="icon" aria-label="Send" disabled={busy || (!text.trim() && !file)} className="size-10 shrink-0 rounded-full md:size-9 md:rounded-md">
-                  {busy ? <Spinner /> : <Send aria-hidden />}
+                <Button size="sm" variant="outline" onClick={reset}>
+                  <RotateCcw aria-hidden /> Reset
                 </Button>
-              </form>
+              )}
             </div>
-          )}
-        </Card>
+          </div>
+
+          <div className="-mx-4 -mt-5 -mb-[1.875rem] md:m-0 md:flex md:justify-center md:rounded-2xl md:border md:bg-[radial-gradient(circle_at_50%_0%,color-mix(in_oklch,var(--primary)_12%,transparent),transparent_60%)] md:px-4 md:py-8">
+            <PhoneFrame statusClassName="bg-[#f6f6f6] text-black dark:bg-[#0b141a] dark:text-white">
+              {/* WhatsApp on iOS: light bar, back chevron, avatar, name with the business tick, call buttons. */}
+              <div className="flex shrink-0 items-center gap-1 border-b border-black/10 bg-[#f6f6f6]/95 px-1.5 py-1.5 backdrop-blur dark:border-white/10 dark:bg-[#0b141a]/95">
+                <button type="button" onClick={() => setListOpen(true)} className={cn(iconButton, "w-8")} aria-label="All conversations">
+                  <ChevronLeft aria-hidden className="size-7 stroke-[2.25]" />
+                </button>
+                <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#008069] text-[13px] font-semibold text-white">
+                  CC
+                </span>
+                <div className="ml-1.5 min-w-0 flex-1 leading-tight">
+                  <h2 id="chat-h" className="flex items-center gap-1 truncate text-[15.5px] font-semibold text-[#111b21] dark:text-[#e9edef]">
+                    <span className="truncate">Cashflow Credit</span>
+                    <BadgeCheck aria-label="Verified business" className="size-4 shrink-0 fill-[#25d366] text-white dark:text-[#0b141a]" />
+                  </h2>
+                  <p className="truncate text-[12px] text-[#667781] dark:text-[#8696a0]">{busy ? "typing…" : "Business account"}</p>
+                </div>
+                <span aria-hidden className={cn("hidden md:contents")}>
+                  <span className={iconButton}>
+                    <Video className="size-[22px]" />
+                  </span>
+                  <span className={iconButton}>
+                    <PhoneIcon className="size-[19px]" />
+                  </span>
+                </span>
+                <span className="contents md:hidden">
+                  {linked && (
+                    <Link href={`/applications/${linked}`} className={iconButton} aria-label="View application">
+                      <FileText aria-hidden className="size-5" />
+                    </Link>
+                  )}
+                  {!readOnly && (
+                    <button type="button" onClick={reset} className={iconButton} aria-label="Reset conversation">
+                      <RotateCcw aria-hidden className="size-5" />
+                    </button>
+                  )}
+                  <button type="button" onClick={() => setInfoOpen(true)} className={iconButton} aria-label="Connection status">
+                    <Info aria-hidden className="size-5" />
+                  </button>
+                </span>
+              </div>
+
+              <div
+                ref={boxRef}
+                className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#efeae2] bg-[radial-gradient(rgba(0,0,0,0.045)_1px,transparent_1.2px)] [background-size:16px_16px] px-3 py-2 dark:bg-[#0b141a] dark:bg-[radial-gradient(rgba(255,255,255,0.035)_1px,transparent_1.2px)]"
+                aria-live="polite"
+              >
+                {thread.loading && !thread.data ? (
+                  <Skeleton className="mt-2 h-24 bg-black/5" />
+                ) : thread.error ? (
+                  <ErrorAlert title="Could not load the conversation">{thread.error.message}</ErrorAlert>
+                ) : messages.length === 0 ? (
+                  <div className="mx-auto mt-6 max-w-[260px] rounded-xl bg-[#fff5c4] px-3 py-2.5 text-center text-[12.5px] leading-snug text-[#54656f] shadow-sm dark:bg-[#182229] dark:text-[#8696a0]">
+                    <Lock aria-hidden className="mr-1 inline size-3 -translate-y-px" />
+                    {canWork ? "Send “Hi” to see the welcome and consent message, then “DEMO” to link a sample merchant." : "No messages on this number yet."}
+                  </div>
+                ) : (
+                  <Conversation messages={messages} variant="phone" />
+                )}
+              </div>
+
+              {readOnly ? (
+                <p className="flex shrink-0 items-center gap-2 border-t border-black/10 bg-[#f6f6f6] px-4 py-3 text-[13px] text-[#667781] md:pb-7 dark:border-white/10 dark:bg-[#0b141a] dark:text-[#8696a0]">
+                  <Eye aria-hidden className="size-4 shrink-0" />
+                  {realChannel
+                    ? "A real WhatsApp conversation. Read-only here; officers reply from the application."
+                    : sessionStatus === "loading"
+                      ? "Loading your permissions…"
+                      : "Your role is read-only, so you can follow conversations but not send test messages."}
+                </p>
+              ) : (
+                <div className="shrink-0 space-y-2 border-t border-black/10 bg-[#f6f6f6] pt-2 pb-2 md:pb-6 dark:border-white/10 dark:bg-[#0b141a]">
+                  <div className="no-scrollbar flex gap-1.5 overflow-x-auto px-3" role="group" aria-label="Quick replies">
+                    {QUICK.map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        disabled={busy}
+                        onClick={() => send(q)}
+                        className="h-7 shrink-0 rounded-full border border-black/10 bg-white px-3 text-[13px] font-medium text-[#111b21] outline-none active:bg-black/5 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-[#008069]/40 dark:border-white/10 dark:bg-[#202c33] dark:text-[#e9edef]"
+                      >
+                        {q}
+                      </button>
+                    ))}
+                  </div>
+                  {error && (
+                    <div className="px-3">
+                      <ErrorAlert title="Message not sent">{error}</ErrorAlert>
+                    </div>
+                  )}
+                  {file && (
+                    <div className="mx-3 flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-xs text-[#111b21] shadow-sm dark:bg-[#202c33] dark:text-[#e9edef]">
+                      <FileText aria-hidden className="size-5 shrink-0 text-[#e5484d]" />
+                      <span className="min-w-0 flex-1 truncate font-medium">{file.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFile(null);
+                          if (fileRef.current) fileRef.current.value = "";
+                        }}
+                        className="rounded-full p-1 text-[#667781] hover:bg-black/5"
+                        aria-label="Remove attachment"
+                      >
+                        <X aria-hidden className="size-3.5" />
+                      </button>
+                    </div>
+                  )}
+                  <form
+                    className="flex items-center gap-1 px-1.5"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void send(text, file);
+                    }}
+                  >
+                    <input ref={fileRef} id="wa-file" type="file" accept={STATEMENT_ACCEPT} className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+                    <label htmlFor="wa-file" className={cn(iconButton, "cursor-pointer")} title="Attach a statement (PDF, Excel, Word or CSV)">
+                      <Plus aria-hidden className="size-6 stroke-[2]" />
+                      <span className="sr-only">{file ? `Attached ${file.name}` : "Attach a statement"}</span>
+                    </label>
+                    <label htmlFor="wa-text" className="sr-only">
+                      Message
+                    </label>
+                    <input
+                      id="wa-text"
+                      value={text}
+                      onChange={(e) => setText(e.target.value)}
+                      placeholder={file ? "Add a caption" : "Message"}
+                      maxLength={1000}
+                      autoComplete="off"
+                      enterKeyHint="send"
+                      className="h-9 min-w-0 flex-1 rounded-full border border-black/10 bg-white px-3.5 text-[15px] text-[#111b21] outline-none placeholder:text-[#8696a0] focus-visible:ring-2 focus-visible:ring-[#008069]/30 dark:border-white/10 dark:bg-[#202c33] dark:text-[#e9edef]"
+                    />
+                    {text.trim() || file ? (
+                      <button
+                        type="submit"
+                        aria-label="Send"
+                        disabled={busy}
+                        className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-[#008069] text-white outline-none active:scale-95 disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-[#008069]/40"
+                      >
+                        {busy ? <Spinner /> : <SendHorizontal aria-hidden className="size-[18px]" />}
+                      </button>
+                    ) : (
+                      <span aria-hidden className="contents">
+                        <span className={iconButton}>
+                          <Camera className="size-[22px]" />
+                        </span>
+                        <span className={iconButton}>
+                          <Mic className="size-[22px]" />
+                        </span>
+                      </span>
+                    )}
+                  </form>
+                </div>
+              )}
+            </PhoneFrame>
+          </div>
+        </section>
 
         <div className="hidden md:block">
           <SetupChecklist />
