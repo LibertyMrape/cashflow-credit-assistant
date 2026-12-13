@@ -1,0 +1,138 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from app import applications as apps
+from app import db
+from app.config import reset_settings
+from app.main import app
+from app.security import limiter
+
+
+@pytest.fixture()
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "test.db"))
+    monkeypatch.setenv("SEED_DEMO_DATA", "true")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("OFFICER_API_KEYS", raising=False)
+    reset_settings()
+    db.reset_cache()
+    limiter.reset()
+    yield TestClient(app)
+    reset_settings()
+
+
+def _by_status(client, status):
+    return next(a for a in client.get("/api/applications").json() if a["status"] == status)
+
+
+def test_demo_portfolio_is_seeded(client):
+    summary = client.get("/api/portfolio/summary").json()
+    assert summary["total_applications"] == 5
+    assert summary["by_status"]["disbursed"] == 1
+    assert summary["fraud_referrals"] == 1
+
+
+def test_phone_is_masked_in_lists_but_not_detail(client):
+    row = _by_status(client, "in_review")
+    assert "•" in row["phone_masked"] and "phone" not in row
+    detail = client.get(f"/api/applications/{row['id']}").json()
+    assert detail["phone"].startswith("+")
+
+
+def test_approve_at_model_offer_needs_no_reason(client):
+    row = _by_status(client, "in_review")
+    r = client.post(f"/api/applications/{row['id']}/decision", json={"action": "approve"})
+    assert r.status_code == 200
+    app_ = r.json()["application"]
+    assert app_["status"] == "approved" and app_["approved_amount"] == row["offered_amount"]
+    assert app_["is_override"] is False
+
+
+def test_override_requires_reason_and_is_audited(client):
+    row = _by_status(client, "in_review")
+    bigger = row["offered_amount"] + 200
+    r = client.post(f"/api/applications/{row['id']}/decision", json={"action": "approve", "amount": bigger})
+    assert r.status_code == 422 and "override" in r.json()["detail"]
+    r = client.post(
+        f"/api/applications/{row['id']}/decision",
+        json={"action": "approve", "amount": bigger, "reason": "Verified extra stock contract with supplier."},
+    )
+    assert r.status_code == 200 and r.json()["application"]["is_override"] is True
+    audit = client.get(f"/api/applications/{row['id']}/audit").json()
+    assert audit[-1]["action"] == "approve" and audit[-1]["detail"]["override"]
+
+
+def test_exposure_limit_cannot_be_overridden(client):
+    row = _by_status(client, "in_review")
+    r = client.post(
+        f"/api/applications/{row['id']}/decision",
+        json={"action": "approve", "amount": 10_000_000, "reason": "Trying to exceed the hard limit here."},
+    )
+    assert r.status_code == 422 and "hard exposure limit" in r.json()["detail"]
+
+
+def test_invalid_transition_is_rejected(client):
+    row = _by_status(client, "disbursed")
+    r = client.post(f"/api/applications/{row['id']}/decision", json={"action": "approve"})
+    assert r.status_code == 409
+
+
+def test_decline_requires_reason(client):
+    row = _by_status(client, "in_review")
+    r = client.post(f"/api/applications/{row['id']}/decision", json={"action": "decline", "reason": "no"})
+    assert r.status_code == 422
+
+
+def test_schedule_amortises_to_zero(client):
+    row = _by_status(client, "approved")
+    sched = client.get(f"/api/applications/{row['id']}/schedule").json()
+    assert sched["rows"][-1]["closing_balance"] == 0
+    assert abs(sum(r["principal"] for r in sched["rows"]) - sched["amount"]) < 0.05
+
+
+def test_simulation_verdicts(client):
+    row = _by_status(client, "in_review")
+    ok = client.post(f"/api/applications/{row['id']}/simulate", json={"amount": 500, "tenor_months": 12}).json()
+    assert ok["verdict"] == "within_policy"
+    bad = client.post(f"/api/applications/{row['id']}/simulate", json={"amount": 9_000_000, "tenor_months": 12}).json()
+    assert bad["verdict"] == "outside_policy"
+
+
+def test_upload_requires_consent(client):
+    files = {"file": ("s.csv", b"timestamp,amount\n2026-01-01,1\n", "text/csv")}
+    r = client.post("/api/applications/upload", data={"merchant_name": "Test shop"}, files=files)
+    assert r.status_code == 422 and "consent" in r.json()["detail"]
+
+
+def test_invalid_phone_rejected(client):
+    r = client.post("/api/applications", json={"sample_id": "amina-salon", "phone": "12"})
+    assert r.status_code == 422
+
+
+def test_api_key_enforced_when_configured(client, monkeypatch):
+    monkeypatch.setenv("OFFICER_API_KEYS", "secret-1,secret-2")
+    reset_settings()
+    assert client.get("/api/applications").status_code == 401
+    assert client.get("/api/applications", headers={"X-API-Key": "wrong"}).status_code == 401
+    assert client.get("/api/applications", headers={"X-API-Key": "secret-2"}).status_code == 200
+
+
+def test_rate_limit(client, monkeypatch):
+    monkeypatch.setenv("RATE_LIMIT_ASSESS_PER_MIN", "2")
+    reset_settings()
+    codes = [client.post("/api/applications", json={"sample_id": "amina-salon"}).status_code for _ in range(3)]
+    assert codes == [201, 201, 429]
+
+
+def test_security_headers(client):
+    r = client.get("/api/applications")
+    assert r.headers["X-Content-Type-Options"] == "nosniff"
+    assert r.headers["Cache-Control"] == "no-store"
+    assert r.headers["X-Request-ID"]
+
+
+@pytest.mark.parametrize(
+    "raw,expected", [("263771234567", "+263771234567"), ("whatsapp:+263 77 123 4567", "+263771234567")]
+)
+def test_normalise_phone(raw, expected):
+    assert apps.normalise_phone(raw) == expected
