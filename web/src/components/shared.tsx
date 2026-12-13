@@ -1,4 +1,4 @@
-import { CircleAlert, Inbox, LoaderCircle, Lock } from "lucide-react";
+import { CircleAlert, Inbox, LoaderCircle, Lock, Minus, TrendingDown, TrendingUp } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -122,7 +122,52 @@ export function Spinner({ className }: { className?: string }) {
   return <LoaderCircle aria-hidden className={cn("size-4 animate-spin", className)} />;
 }
 
-export function Kpi({ label, value, hint, icon }: { label: string; value: ReactNode; hint?: ReactNode; icon?: ReactNode }) {
+export interface KpiDelta {
+  /** Text shown in the pill, e.g. "+12%" or "+3". */
+  text: string;
+  /** Direction of the change; flat shows a neutral pill. */
+  direction: "up" | "down" | "flat";
+  /** Whether this direction is good news (green) or bad news (red). */
+  good?: boolean;
+  /** What the change is measured against, e.g. "vs previous 30 days". */
+  against?: string;
+}
+
+/** A tiny trend line drawn from the period's daily values. */
+export function Sparkline({ values, className }: { values: number[]; className?: string }) {
+  if (values.length < 2) return null;
+  const w = 96;
+  const h = 28;
+  const max = Math.max(...values, 1);
+  const step = w / (values.length - 1);
+  const pts = values.map((v, i) => [i * step, h - 2 - (v / max) * (h - 4)] as const);
+  const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  const area = `${line} L${w},${h} L0,${h} Z`;
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden className={cn("h-7 w-24 text-primary", className)}>
+      <path d={area} fill="currentColor" opacity={0.12} />
+      <path d={line} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
+export function Kpi({
+  label,
+  value,
+  hint,
+  icon,
+  delta,
+  spark,
+}: {
+  label: string;
+  value: ReactNode;
+  hint?: ReactNode;
+  icon?: ReactNode;
+  delta?: KpiDelta | null;
+  spark?: number[];
+}) {
+  const tone = !delta || delta.direction === "flat" ? "flat" : delta.good ? "good" : "bad";
+  const Arrow = delta?.direction === "up" ? TrendingUp : delta?.direction === "down" ? TrendingDown : Minus;
   return (
     <Card className="gap-0 px-4 py-3.5 sm:px-5 sm:py-4">
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground sm:text-sm">
@@ -133,8 +178,28 @@ export function Kpi({ label, value, hint, icon }: { label: string; value: ReactN
           </span>
         )}
       </div>
-      <div className="mt-1.5 truncate text-xl font-semibold tracking-tight tabular-nums sm:mt-2 sm:text-2xl">{value}</div>
-      {hint && <div className="mt-1 line-clamp-2 text-[11px] leading-snug text-muted-foreground sm:text-xs">{hint}</div>}
+      <div className="mt-1.5 flex items-end justify-between gap-3 sm:mt-2">
+        <div className="min-w-0 truncate text-xl font-semibold tracking-tight tabular-nums sm:text-2xl">{value}</div>
+        {spark && <Sparkline values={spark} className="mb-1 hidden shrink-0 sm:block" />}
+      </div>
+      {delta && (
+        <div className="mt-1.5 flex min-w-0 items-center gap-1.5 text-[11px] sm:text-xs">
+          <span
+            className={cn(
+              "inline-flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-px font-medium whitespace-nowrap tabular-nums",
+              tone === "good" && "bg-positive/10 text-positive",
+              tone === "bad" && "bg-danger/10 text-danger",
+              tone === "flat" && "bg-muted text-muted-foreground",
+            )}
+          >
+            <Arrow aria-hidden className="size-3" />
+            <span className="sr-only">{delta.direction === "up" ? "Up" : delta.direction === "down" ? "Down" : "No change"}</span>
+            {delta.text}
+          </span>
+          {delta.against && <span className="truncate text-muted-foreground">{delta.against}</span>}
+        </div>
+      )}
+      {hint && <div className="mt-1.5 line-clamp-2 text-[11px] leading-snug text-muted-foreground sm:text-xs">{hint}</div>}
     </Card>
   );
 }

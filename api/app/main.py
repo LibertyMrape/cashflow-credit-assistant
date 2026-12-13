@@ -207,6 +207,24 @@ def portfolio() -> apps.PortfolioSummary:
     return apps.portfolio_summary()
 
 
+@app.get("/api/portfolio/trends", response_model=apps.PortfolioTrends, tags=["applications"], dependencies=signed_in)
+def portfolio_trends(days: int = Query(30, ge=7, le=365)) -> apps.PortfolioTrends:
+    """Daily activity for the chosen period, plus the period before it for trend arrows."""
+    return apps.portfolio_trends(days)
+
+
+@app.get("/api/activity", response_model=list[apps.ActivityEvent], tags=["applications"], dependencies=signed_in)
+def activity_log(
+    limit: int = Query(100, ge=1, le=500),
+    action: str | None = Query(None, max_length=40),
+    actor: str | None = Query(None, max_length=120),
+    q: str | None = Query(None, max_length=80),
+    since: str | None = Query(None, max_length=40),
+) -> list[apps.ActivityEvent]:
+    """Every event across all applications, newest first (the console's activity log and notifications)."""
+    return apps.activity(limit=limit, action=action, actor=actor, q=q, since=since)
+
+
 @app.get(
     "/api/applications", response_model=list[apps.ApplicationSummary], tags=["applications"], dependencies=signed_in
 )

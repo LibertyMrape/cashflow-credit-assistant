@@ -1,4 +1,4 @@
-import { Building2, CirclePlus, LayoutDashboard, MessageCircle, Settings, Table2, UserRound, Users, type LucideIcon } from "lucide-react";
+import { Building2, CirclePlus, History, LayoutDashboard, MessageCircle, Settings, Table2, UserRound, Users, type LucideIcon } from "lucide-react";
 
 import type { Role } from "@/lib/types";
 
@@ -20,6 +20,7 @@ export const WORKSPACE_NAV: NavItem[] = [
 
 export const ADMIN_NAV: NavItem[] = [
   { href: "/team", label: "Team", icon: Users, roles: ["admin"] },
+  { href: "/activity", label: "Activity log", icon: History, roles: ["admin"] },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 

@@ -272,6 +272,64 @@ def list_audit(conn: sqlite3.Connection, app_id: str) -> list[dict[str, Any]]:
     return _audit_rows(rows)
 
 
+def list_activity(
+    conn: sqlite3.Connection,
+    limit: int = 100,
+    action: str | None = None,
+    actor: str | None = None,
+    q: str | None = None,
+    since: str | None = None,
+) -> list[dict[str, Any]]:
+    """Newest-first events across every application, with the merchant they belong to."""
+    sql = """SELECT e.*, a.reference, a.merchant_name FROM audit_events e
+             LEFT JOIN applications a ON a.id = e.application_id WHERE 1=1"""
+    params: list[Any] = []
+    if action:
+        sql += " AND e.action = ?"
+        params.append(action)
+    if actor:
+        sql += " AND e.actor = ?"
+        params.append(actor)
+    if since:
+        sql += " AND e.at > ?"
+        params.append(since)
+    if q:
+        like = f"%{q}%"
+        sql += " AND (a.merchant_name LIKE ? OR a.reference LIKE ? OR e.actor LIKE ?)"
+        params += [like, like, like]
+    sql += " ORDER BY e.at DESC, e.id DESC LIMIT ?"
+    params.append(limit)
+    return _audit_rows(conn.execute(sql, params).fetchall())
+
+
+def list_all_audit(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    return _audit_rows(conn.execute("SELECT * FROM audit_events ORDER BY at ASC, id ASC").fetchall())
+
+
+def backdate_application(conn: sqlite3.Connection, app_id: str, created_at: datetime, step_hours: float) -> None:
+    """Move an application and its audit trail into the past (demo history only)."""
+    from datetime import timedelta
+
+    events = conn.execute("SELECT id, action FROM audit_events WHERE application_id = ? ORDER BY id", (app_id,)).fetchall()
+    last = created_at
+    decided_at = None
+    for i, e in enumerate(events):
+        at = created_at + timedelta(hours=step_hours * i)
+        conn.execute("UPDATE audit_events SET at = ? WHERE id = ?", (at.isoformat(timespec="seconds"), e["id"]))
+        if e["action"] in ("approve", "decline", "refer"):
+            decided_at = at
+        last = at
+    conn.execute(
+        "UPDATE applications SET created_at = ?, updated_at = ?, decided_at = COALESCE(?, decided_at) WHERE id = ?",
+        (
+            created_at.isoformat(timespec="seconds"),
+            last.isoformat(timespec="seconds"),
+            decided_at.isoformat(timespec="seconds") if decided_at else None,
+            app_id,
+        ),
+    )
+
+
 def list_audit_for_applications(conn: sqlite3.Connection, app_ids: list[str], limit: int = 50) -> list[dict[str, Any]]:
     """Newest-first events across several applications (a merchant's timeline)."""
     if not app_ids:

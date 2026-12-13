@@ -1,15 +1,70 @@
 "use client";
 
-import { ChevronRight, MessageCircle, Phone } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, MessageCircle, Phone } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { dateOnly, MODEL_META, money, RISK_META } from "@/lib/format";
 import type { ApplicationSummary } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 import { BandBadge, EmptyState, ErrorAlert, StatusBadge, ToneBadge } from "./shared";
+
+export type SortKey = "merchant_name" | "score" | "amount" | "created_at";
+export type SortDir = "asc" | "desc";
+export type ColumnKey = "score" | "model" | "fraud" | "amount" | "status" | "source" | "created";
+
+export const COLUMN_LABEL: Record<ColumnKey, string> = {
+  score: "Score",
+  model: "Model",
+  fraud: "Fraud",
+  amount: "Amount",
+  status: "Status",
+  source: "Source",
+  created: "Created",
+};
+
+const SOURCE_LABEL: Record<string, string> = { web: "Web console", whatsapp: "WhatsApp", demo: "Demo", api: "API" };
+export const sourceLabel = (s: string) => SOURCE_LABEL[s] ?? s;
+
+const head = "text-xs text-muted-foreground";
+
+function SortHead({
+  label,
+  col,
+  sort,
+  onSort,
+  className,
+}: {
+  label: string;
+  col: SortKey;
+  sort?: { key: SortKey; dir: SortDir };
+  onSort?: (key: SortKey) => void;
+  className?: string;
+}) {
+  if (!onSort) return <TableHead className={cn(head, className)}>{label}</TableHead>;
+  const active = sort?.key === col;
+  const Icon = !active ? ArrowUpDown : sort.dir === "asc" ? ArrowUp : ArrowDown;
+  return (
+    <TableHead className={cn(head, className)} aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
+      <button
+        type="button"
+        onClick={() => onSort(col)}
+        className={cn(
+          "-mx-1.5 inline-flex items-center gap-1 rounded px-1.5 py-1 outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
+          active && "text-foreground",
+          className?.includes("text-right") && "flex-row-reverse",
+        )}
+      >
+        {label}
+        <Icon aria-hidden className={cn("size-3.5", !active && "opacity-50")} />
+      </button>
+    </TableHead>
+  );
+}
 
 export function ApplicationsTable({
   rows,
@@ -18,6 +73,11 @@ export function ApplicationsTable({
   compact,
   empty,
   onRetry,
+  sort,
+  onSort,
+  hidden,
+  selected,
+  onSelect,
 }: {
   rows: ApplicationSummary[];
   loading?: boolean;
@@ -25,6 +85,11 @@ export function ApplicationsTable({
   compact?: boolean;
   empty?: ReactNode;
   onRetry?: () => void;
+  sort?: { key: SortKey; dir: SortDir };
+  onSort?: (key: SortKey) => void;
+  hidden?: Set<ColumnKey>;
+  selected?: Set<string>;
+  onSelect?: (ids: string[], on: boolean) => void;
 }) {
   if (error)
     return (
@@ -53,77 +118,116 @@ export function ApplicationsTable({
     );
   if (rows.length === 0) return <>{empty ?? <EmptyState title="No applications yet">Run an assessment to create the first one.</EmptyState>}</>;
 
+  const show = (c: ColumnKey) => !hidden?.has(c) && (c !== "created" || !compact) && (c !== "source" || Boolean(hidden));
+  const ids = rows.map((r) => r.id);
+  const picked = selected ? ids.filter((id) => selected.has(id)).length : 0;
+  const allState: boolean | "indeterminate" = picked === 0 ? false : picked === ids.length ? true : "indeterminate";
+
   return (
     <>
       <ApplicationCards rows={rows} />
       <div className="hidden md:block">
-    <Table className="min-w-[760px]">
-      <TableHeader>
-        <TableRow className="hover:bg-transparent">
-          <TableHead className="pl-5 text-xs text-muted-foreground">Merchant</TableHead>
-          <TableHead className="text-xs text-muted-foreground">Score</TableHead>
-          <TableHead className="text-xs text-muted-foreground">Model</TableHead>
-          <TableHead className="text-xs text-muted-foreground">Fraud</TableHead>
-          <TableHead className="text-right text-xs text-muted-foreground">Amount</TableHead>
-          <TableHead className="text-xs text-muted-foreground">Status</TableHead>
-          {!compact && <TableHead className="pr-5 text-xs text-muted-foreground">Created</TableHead>}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map((a) => {
-          const amount = a.approved_amount ?? a.offered_amount;
-          return (
-            <TableRow key={a.id} className="group relative">
-              <TableCell className="py-3 pl-5">
-                <Link
-                  href={`/applications/${a.id}`}
-                  className="font-medium outline-none after:absolute after:inset-0 group-hover:underline focus-visible:underline focus-visible:after:ring-2 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
-                >
-                  {a.merchant_name}
-                </Link>
-                <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
-                  <span className="font-mono">{a.reference}</span>
-                  {a.source === "whatsapp" && (
-                    <span className="inline-flex items-center gap-1">
-                      <MessageCircle aria-hidden className="size-3" />
-                      WhatsApp
-                    </span>
-                  )}
-                  {a.needs_callback && (
-                    <span className="inline-flex items-center gap-1 text-warning">
-                      <Phone aria-hidden className="size-3" />
-                      Call-back
-                    </span>
-                  )}
-                </div>
-              </TableCell>
-              <TableCell>
-                <span className="inline-flex items-center gap-2">
-                  <BandBadge band={a.band} />
-                  <span className="tabular-nums">{a.score}</span>
-                </span>
-              </TableCell>
-              <TableCell>
-                <ToneBadge tone={MODEL_META[a.model_decision]?.tone}>{MODEL_META[a.model_decision]?.label ?? a.model_decision}</ToneBadge>
-              </TableCell>
-              <TableCell>
-                <ToneBadge tone={RISK_META[a.fraud_risk]?.tone}>{RISK_META[a.fraud_risk]?.label ?? a.fraud_risk}</ToneBadge>
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {amount > 0 ? money(amount, a.currency) : <span className="text-muted-foreground">None</span>}
-                {a.approved_amount !== null && a.approved_amount !== a.offered_amount && (
-                  <div className="text-xs text-muted-foreground">offer {money(a.offered_amount, a.currency)}</div>
-                )}
-              </TableCell>
-              <TableCell>
-                <StatusBadge status={a.status} />
-              </TableCell>
-              {!compact && <TableCell className="pr-5 text-muted-foreground tabular-nums">{dateOnly(a.created_at)}</TableCell>}
+        <Table className="min-w-[760px]">
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              {onSelect && (
+                <TableHead className="w-10 pr-0 pl-5">
+                  <Checkbox
+                    checked={allState}
+                    onCheckedChange={(v) => onSelect(ids, v === true)}
+                    aria-label={allState === true ? "Clear selection on this page" : "Select every application on this page"}
+                  />
+                </TableHead>
+              )}
+              <SortHead label="Merchant" col="merchant_name" sort={sort} onSort={onSort} className={onSelect ? undefined : "pl-5"} />
+              {show("score") && <SortHead label="Score" col="score" sort={sort} onSort={onSort} />}
+              {show("model") && <TableHead className={head}>Model</TableHead>}
+              {show("fraud") && <TableHead className={head}>Fraud</TableHead>}
+              {show("source") && <TableHead className={head}>Source</TableHead>}
+              {show("amount") && <SortHead label="Amount" col="amount" sort={sort} onSort={onSort} className="text-right" />}
+              {show("status") && <TableHead className={head}>Status</TableHead>}
+              {show("created") && <SortHead label="Created" col="created_at" sort={sort} onSort={onSort} className="pr-5" />}
             </TableRow>
-          );
-        })}
-      </TableBody>
-    </Table>
+          </TableHeader>
+          <TableBody>
+            {rows.map((a) => {
+              const amount = a.approved_amount ?? a.offered_amount;
+              const isOn = selected?.has(a.id) ?? false;
+              return (
+                <TableRow key={a.id} className="group relative" data-state={isOn ? "selected" : undefined}>
+                  {onSelect && (
+                    <TableCell className="relative z-10 w-10 pr-0 pl-5">
+                      <Checkbox checked={isOn} onCheckedChange={(v) => onSelect([a.id], v === true)} aria-label={`Select ${a.merchant_name}`} />
+                    </TableCell>
+                  )}
+                  <TableCell className={cn("py-3", !onSelect && "pl-5")}>
+                    <Link
+                      href={`/applications/${a.id}`}
+                      className="font-medium outline-none after:absolute after:inset-0 group-hover:underline focus-visible:underline focus-visible:after:ring-2 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+                    >
+                      {a.merchant_name}
+                    </Link>
+                    <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
+                      <span className="font-mono">{a.reference}</span>
+                      {a.source === "whatsapp" && !show("source") && (
+                        <span className="inline-flex items-center gap-1">
+                          <MessageCircle aria-hidden className="size-3" />
+                          WhatsApp
+                        </span>
+                      )}
+                      {a.needs_callback && (
+                        <span className="inline-flex items-center gap-1 text-warning">
+                          <Phone aria-hidden className="size-3" />
+                          Call-back
+                        </span>
+                      )}
+                    </div>
+                  </TableCell>
+                  {show("score") && (
+                    <TableCell>
+                      <span className="inline-flex items-center gap-2">
+                        <BandBadge band={a.band} />
+                        <span className="tabular-nums">{a.score}</span>
+                      </span>
+                    </TableCell>
+                  )}
+                  {show("model") && (
+                    <TableCell>
+                      <ToneBadge tone={MODEL_META[a.model_decision]?.tone}>{MODEL_META[a.model_decision]?.label ?? a.model_decision}</ToneBadge>
+                    </TableCell>
+                  )}
+                  {show("fraud") && (
+                    <TableCell>
+                      <ToneBadge tone={RISK_META[a.fraud_risk]?.tone}>{RISK_META[a.fraud_risk]?.label ?? a.fraud_risk}</ToneBadge>
+                    </TableCell>
+                  )}
+                  {show("source") && (
+                    <TableCell className="text-muted-foreground">
+                      <span className="inline-flex items-center gap-1.5">
+                        {a.source === "whatsapp" && <MessageCircle aria-hidden className="size-3.5" />}
+                        {sourceLabel(a.source)}
+                      </span>
+                    </TableCell>
+                  )}
+                  {show("amount") && (
+                    <TableCell className="text-right tabular-nums">
+                      {amount > 0 ? money(amount, a.currency) : <span className="text-muted-foreground">None</span>}
+                      {a.approved_amount !== null && a.approved_amount !== a.offered_amount && (
+                        <div className="text-xs text-muted-foreground">offer {money(a.offered_amount, a.currency)}</div>
+                      )}
+                    </TableCell>
+                  )}
+                  {show("status") && (
+                    <TableCell>
+                      <StatusBadge status={a.status} />
+                    </TableCell>
+                  )}
+                  {show("created") && <TableCell className="pr-5 text-muted-foreground tabular-nums">{dateOnly(a.created_at)}</TableCell>}
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
       </div>
     </>
   );

@@ -21,7 +21,7 @@ import math
 import re
 import threading
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
 import pandas as pd
@@ -116,6 +116,37 @@ class AuditEvent(BaseModel):
     detail: dict[str, Any]
     application_id: str | None = None
     reference: str | None = None
+
+
+class ActivityEvent(AuditEvent):
+    merchant_name: str | None = None
+
+
+class PeriodMetrics(BaseModel):
+    applications: int
+    approved: int
+    declined: int
+    approval_rate: float
+    approved_volume: float
+    average_score: float
+    fraud_referrals: int
+
+
+class TrendPoint(BaseModel):
+    date: str
+    applications: int
+    approved: int
+    declined: int
+    approved_volume: float
+
+
+class PortfolioTrends(BaseModel):
+    days: int
+    start: str
+    end: str
+    points: list[TrendPoint]
+    current: PeriodMetrics
+    previous: PeriodMetrics
 
 
 class DecisionIn(BaseModel):
@@ -606,7 +637,78 @@ def portfolio_summary() -> PortfolioSummary:
     )
 
 
+def _day(ts: str) -> date:
+    return datetime.fromisoformat(ts).date()
+
+
+def portfolio_trends(days: int = 30) -> PortfolioTrends:
+    """Daily activity for the last `days` days, plus the same metrics for the period before (for trend arrows)."""
+    with db.connect() as conn:
+        rows = db.list_applications(conn, limit=10_000)
+        events = db.list_all_audit(conn)
+    end = datetime.now(UTC).date()
+    start = end - timedelta(days=days - 1)
+    prev_start = start - timedelta(days=days)
+
+    points = {start + timedelta(days=i): TrendPoint(date=(start + timedelta(days=i)).isoformat(), applications=0, approved=0, declined=0, approved_volume=0.0) for i in range(days)}
+    for r in rows:
+        d = _day(r["created_at"])
+        if d in points:
+            points[d].applications += 1
+    for e in events:
+        d = _day(e["at"])
+        if d not in points:
+            continue
+        if e["action"] == "approve":
+            points[d].approved += 1
+            points[d].approved_volume = round(points[d].approved_volume + float(e["detail"].get("amount") or 0), 2)
+        elif e["action"] == "decline":
+            points[d].declined += 1
+
+    def metrics(lo: date, hi: date) -> PeriodMetrics:
+        created = [r for r in rows if lo <= _day(r["created_at"]) <= hi]
+        window = [e for e in events if lo <= _day(e["at"]) <= hi]
+        approved = [e for e in window if e["action"] == "approve"]
+        declined = sum(1 for e in window if e["action"] == "decline")
+        decided = len(approved) + declined
+        return PeriodMetrics(
+            applications=len(created),
+            approved=len(approved),
+            declined=declined,
+            approval_rate=round(len(approved) / decided, 4) if decided else 0.0,
+            approved_volume=round(sum(float(e["detail"].get("amount") or 0) for e in approved), 2),
+            average_score=round(sum(r["score"] for r in created) / len(created), 1) if created else 0.0,
+            fraud_referrals=sum(1 for r in created if r["fraud_risk"] == "high"),
+        )
+
+    return PortfolioTrends(
+        days=days,
+        start=start.isoformat(),
+        end=end.isoformat(),
+        points=list(points.values()),
+        current=metrics(start, end),
+        previous=metrics(prev_start, start - timedelta(days=1)),
+    )
+
+
+def activity(
+    limit: int = 100, action: str | None = None, actor: str | None = None, q: str | None = None, since: str | None = None
+) -> list[ActivityEvent]:
+    with db.connect() as conn:
+        return [ActivityEvent(**e) for e in db.list_activity(conn, limit=limit, action=action, actor=actor, q=q, since=since)]
+
+
 # ---------------------------------------------------------------- demo data
+
+# How long ago each demo application arrived, and hours between its events, so the
+# dashboard's charts and trend arrows show a believable history on a fresh install.
+DEMO_HISTORY: dict[str, tuple[float, float]] = {
+    "tendai-grocery": (52, 40),
+    "chipo-agro": (37, 30),
+    "joseph-veg": (19, 26),
+    "amina-salon": (8, 0),
+    "quickcash-electronics": (3, 20),
+}
 
 DEMO_SCRIPT: list[tuple[str, str, list[tuple[str, dict]]]] = [
     (
@@ -638,6 +740,11 @@ def seed_demo_data() -> int:
         app = create_from_sample(sample_id, phone=phone, source="demo", actor="Demo seed")
         for action, extra in actions:
             app = decide(app.id, DecisionIn(action=action, **extra), actor="Rudo Moyo", actor_role="officer")
+        if sample_id in DEMO_HISTORY:
+            days_ago, step = DEMO_HISTORY[sample_id]
+            when = datetime.now(UTC).replace(hour=9, minute=0, second=0, microsecond=0) - timedelta(days=days_ago)
+            with db.connect() as conn:
+                db.backdate_application(conn, app.id, when, step)
         created += 1
     return created
 

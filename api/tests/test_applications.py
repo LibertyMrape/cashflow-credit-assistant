@@ -157,3 +157,20 @@ def test_root_redirects_to_docs(client):
     r = client.get("/", follow_redirects=False)
     assert r.status_code in (302, 307)
     assert r.headers["location"] == "/docs"
+
+
+def test_trends_and_activity(client):
+    trends = client.get("/api/portfolio/trends?days=30").json()
+    assert trends["days"] == 30 and len(trends["points"]) == 30
+    cur, prev = trends["current"], trends["previous"]
+    # Demo history: two applications this period (8 and 3 days ago, plus 19), two before it.
+    assert cur["applications"] + prev["applications"] >= 4
+    assert sum(p["applications"] for p in trends["points"]) == cur["applications"]
+    assert client.get("/api/portfolio/trends?days=3").status_code == 422
+
+    events = client.get("/api/activity?limit=5").json()
+    assert 0 < len(events) <= 5
+    assert events[0]["at"] >= events[-1]["at"]
+    assert all("merchant_name" in e for e in events)
+    approvals = client.get("/api/activity?action=approve").json()
+    assert approvals and all(e["action"] == "approve" for e in approvals)

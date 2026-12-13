@@ -19,7 +19,7 @@ export const AUDIT_LABEL: Record<string, string> = {
   consent_recorded: "Merchant consent recorded",
 };
 
-function describeDetail(detail: Record<string, unknown>): string | null {
+export function describeDetail(detail: Record<string, unknown>): string | null {
   const parts: string[] = [];
   if (typeof detail.reason === "string" && detail.reason) parts.push(`“${detail.reason}”`);
   if (typeof detail.amount === "number") parts.push(`amount ${detail.amount.toLocaleString()}`);

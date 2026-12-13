@@ -2,20 +2,24 @@
 
 import { ArrowRight, Banknote, CirclePlus, Gauge, Phone, TriangleAlert, Users } from "lucide-react";
 import Link from "next/link";
-import { Bar, BarChart, CartesianGrid, Cell, XAxis } from "recharts";
+import { useMemo, useState } from "react";
+import { Bar, BarChart, CartesianGrid, Cell, XAxis, YAxis } from "recharts";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
+import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "@/lib/api";
 import { BAND_COLORS, compact, money, pct, relative, STATUS_META } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
+import type { TrendPoint } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import { ApplicationsTable } from "../ApplicationsTable";
-import { ErrorAlert, Kpi, PageHeader, Panel, SectionHeader } from "../shared";
+import { AUDIT_LABEL } from "../AuditTimeline";
+import { ErrorAlert, Kpi, type KpiDelta, PageHeader, Panel, SectionHeader } from "../shared";
 
 const PIPELINE = ["in_review", "referred", "approved", "disbursed", "declined", "withdrawn"] as const;
 const TONE_BAR: Record<string, string> = {
@@ -28,6 +32,56 @@ const TONE_BAR: Record<string, string> = {
 };
 
 const bandConfig = { count: { label: "Applications" } } satisfies ChartConfig;
+const trendConfig = {
+  applications: { label: "Applications", color: "var(--chart-5)" },
+  approved: { label: "Approved", color: "var(--chart-1)" },
+  declined: { label: "Declined", color: "var(--danger)" },
+} satisfies ChartConfig;
+
+const PERIODS = [7, 30, 90] as const;
+
+const DOT: Record<string, string> = {
+  approve: "bg-positive",
+  disburse: "bg-primary",
+  decline: "bg-danger",
+  refer: "bg-warning",
+  callback_requested: "bg-warning",
+  created: "bg-info",
+};
+
+/** Change in a count: a percentage when there is a base, the plain difference when there is none. */
+function countDelta(cur: number, prev: number, against: string, upIsGood = true): KpiDelta {
+  const diff = cur - prev;
+  const direction = diff > 0 ? "up" : diff < 0 ? "down" : "flat";
+  const text = prev > 0 ? `${diff >= 0 ? "+" : ""}${Math.round((diff / prev) * 100)}%` : `${diff >= 0 ? "+" : ""}${diff.toLocaleString()}`;
+  return { text, direction, good: direction === "up" ? upIsGood : !upIsGood, against };
+}
+
+function pointDelta(cur: number, prev: number, against: string, unit = ""): KpiDelta {
+  const diff = Math.round(cur - prev);
+  const direction = diff > 0 ? "up" : diff < 0 ? "down" : "flat";
+  return { text: `${diff >= 0 ? "+" : ""}${diff}${unit}`, direction, good: diff > 0, against };
+}
+
+const shortDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+
+/** Daily points for short periods, weekly buckets for long ones so bars stay readable. */
+function bucket(points: TrendPoint[], days: number) {
+  if (days <= 30) return points.map((p) => ({ ...p, label: shortDate(p.date) }));
+  const out: (TrendPoint & { label: string })[] = [];
+  for (let i = 0; i < points.length; i += 7) {
+    const week = points.slice(i, i + 7);
+    out.push({
+      date: week[0].date,
+      label: shortDate(week[0].date),
+      applications: week.reduce((n, p) => n + p.applications, 0),
+      approved: week.reduce((n, p) => n + p.approved, 0),
+      declined: week.reduce((n, p) => n + p.declined, 0),
+      approved_volume: week.reduce((n, p) => n + p.approved_volume, 0),
+    });
+  }
+  return out;
+}
 
 /** Only runs once the user has loaded in the browser, so the clock never differs between server and client. */
 function greeting(name: string | undefined) {
@@ -38,9 +92,15 @@ function greeting(name: string | undefined) {
 }
 
 export function Overview() {
-  const { user, canWork } = useSession();
+  const { user, canWork, isAdmin } = useSession();
   const summary = useApi("portfolio", api.portfolio);
   const recent = useApi("recent", () => api.applications());
+  const [days, setDays] = useState<(typeof PERIODS)[number]>(30);
+  const trends = useApi(`trends:${days}`, () => api.trends(days));
+  const feed = useApi("activity:overview", () => api.activity({ limit: 6 }));
+  const t = trends.data;
+  const against = `vs previous ${days} days`;
+  const chartData = useMemo(() => (t ? bucket(t.points, t.days) : []), [t]);
   const s = summary.data;
   const apps = recent.data ?? [];
   const attention = apps.filter((a) => a.status === "in_review" || a.status === "referred" || a.needs_callback);
@@ -78,22 +138,146 @@ export function Overview() {
         </div>
       )}
 
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 sm:mb-4">
+        <p className="text-sm text-muted-foreground" aria-live="polite">
+          Last {days} days{t ? `, ${shortDate(t.start)} to ${shortDate(t.end)}` : ""}
+        </p>
+        <Tabs value={String(days)} onValueChange={(v) => setDays(Number(v) as (typeof PERIODS)[number])}>
+          <TabsList aria-label="Period">
+            {PERIODS.map((d) => (
+              <TabsTrigger key={d} value={String(d)} className="px-3 text-xs">
+                {d} days
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+      </div>
+
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        {s ? (
+        {s && t ? (
           <>
-            <Kpi label="Applications" value={s.total_applications.toLocaleString()} hint={`${s.by_status.in_review ?? 0} waiting for a decision`} icon={<Users />} />
-            <Kpi label="Approval rate" value={pct(s.approval_rate)} hint="Approved or disbursed, of decided" icon={<Gauge />} />
             <Kpi
-              label="Disbursed"
-              value={money(s.disbursed_volume, "USD")}
-              hint={`${money(s.approved_volume, "USD")} approved, not yet paid out`}
+              label="New applications"
+              value={t.current.applications.toLocaleString()}
+              delta={countDelta(t.current.applications, t.previous.applications, against)}
+              spark={t.points.map((p) => p.applications)}
+              hint={`${s.by_status.in_review ?? 0} waiting for a decision · ${s.total_applications} in total`}
+              icon={<Users />}
+            />
+            <Kpi
+              label="Approval rate"
+              value={t.current.approved + t.current.declined ? pct(t.current.approval_rate) : "No decisions"}
+              delta={pointDelta(t.current.approval_rate * 100, t.previous.approval_rate * 100, against, " pts")}
+              spark={t.points.map((p) => p.approved)}
+              hint={`${t.current.approved} approved, ${t.current.declined} declined in the period`}
+              icon={<Gauge />}
+            />
+            <Kpi
+              label="Approved volume"
+              value={money(t.current.approved_volume, "USD")}
+              delta={countDelta(t.current.approved_volume, t.previous.approved_volume, against)}
+              spark={t.points.map((p) => p.approved_volume)}
+              hint={`${money(s.disbursed_volume, "USD")} disbursed to date`}
               icon={<Banknote />}
             />
-            <Kpi label="Average score" value={s.average_score.toFixed(0)} hint="Scale 300 to 850" icon={<Gauge />} />
+            <Kpi
+              label="Average score"
+              value={t.current.applications ? t.current.average_score.toFixed(0) : s.average_score.toFixed(0)}
+              delta={t.current.applications && t.previous.applications ? pointDelta(t.current.average_score, t.previous.average_score, against) : null}
+              hint={`${t.current.fraud_referrals} high fraud risk · scale 300 to 850`}
+              icon={<Gauge />}
+            />
           </>
         ) : (
-          Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[96px] rounded-xl sm:h-[110px]" />)
+          Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[104px] rounded-xl sm:h-[128px]" />)
         )}
+      </div>
+
+      <div className="mt-4 grid gap-4 sm:mt-6 sm:gap-6 lg:grid-cols-3">
+        <Panel
+          id="trend"
+          title="Activity over time"
+          description={days > 30 ? "Applications and decisions per week" : "Applications and decisions per day"}
+          className="lg:col-span-2"
+        >
+          {trends.error ? (
+            <p className="text-sm text-muted-foreground">{trends.error.message}</p>
+          ) : !t ? (
+            <Skeleton className="h-64" />
+          ) : (
+            <ChartContainer
+              config={trendConfig}
+              className="aspect-auto h-64 w-full"
+              role="img"
+              aria-label={`${t.current.applications} applications, ${t.current.approved} approved and ${t.current.declined} declined in the last ${days} days`}
+            >
+              <BarChart data={chartData} margin={{ top: 8, right: 4, left: -20, bottom: 0 }} barGap={2}>
+                <CartesianGrid vertical={false} />
+                <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} />
+                <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={40} />
+                <ChartTooltip cursor={{ fill: "var(--muted)", opacity: 0.5 }} content={<ChartTooltipContent />} />
+                <ChartLegend content={<ChartLegendContent />} />
+                <Bar dataKey="applications" fill="var(--color-applications)" radius={[3, 3, 0, 0]} maxBarSize={18} isAnimationActive={false} />
+                <Bar dataKey="approved" fill="var(--color-approved)" radius={[3, 3, 0, 0]} maxBarSize={18} isAnimationActive={false} />
+                <Bar dataKey="declined" fill="var(--color-declined)" radius={[3, 3, 0, 0]} maxBarSize={18} isAnimationActive={false} />
+              </BarChart>
+            </ChartContainer>
+          )}
+        </Panel>
+
+        <Panel
+          id="feed"
+          title="Recent activity"
+          description="Across every application"
+          bodyClassName="p-0"
+          actions={
+            isAdmin && (
+              <Button asChild variant="ghost" size="sm">
+                <Link href="/activity">
+                  View log <ArrowRight aria-hidden />
+                </Link>
+              </Button>
+            )
+          }
+        >
+          {feed.error ? (
+            <p className="p-5 text-sm text-muted-foreground">{feed.error.message}</p>
+          ) : !feed.data ? (
+            <div className="p-5">
+              <Skeleton className="h-56" />
+            </div>
+          ) : feed.data.length === 0 ? (
+            <p className="p-5 text-sm text-muted-foreground">No activity yet.</p>
+          ) : (
+            <ul className="divide-y">
+              {feed.data.map((e) => (
+                <li key={e.id}>
+                  <Link
+                    href={e.application_id ? `/applications/${e.application_id}` : "/applications"}
+                    className="flex items-start gap-3 px-5 py-2.5 outline-none hover:bg-muted/50 focus-visible:bg-muted/50"
+                  >
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "mt-1.5 size-2 shrink-0 rounded-full",
+                        DOT[e.action] ?? (e.action.startsWith("whatsapp") ? "bg-info" : "bg-muted-foreground/50"),
+                      )}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm">
+                        <span className="font-medium">{AUDIT_LABEL[e.action] ?? e.action.replace(/_/g, " ")}</span>
+                        {e.merchant_name && <span className="text-muted-foreground"> · {e.merchant_name}</span>}
+                      </span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {e.actor} · {relative(e.at)}
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
       </div>
 
       <div className="mt-4 grid gap-4 sm:mt-6 sm:gap-6 lg:grid-cols-3">
@@ -136,7 +320,7 @@ export function Overview() {
                 <CartesianGrid vertical={false} />
                 <XAxis dataKey="band" tickLine={false} axisLine={false} tickMargin={8} />
                 <ChartTooltip cursor={false} content={<ChartTooltipContent hideIndicator labelFormatter={(l) => `Band ${l}`} />} />
-                <Bar dataKey="count" radius={[4, 4, 0, 0]} maxBarSize={44} label={{ position: "top", fontSize: 11, fill: "var(--muted-foreground)" }}>
+                <Bar dataKey="count" radius={[4, 4, 0, 0]} maxBarSize={44} isAnimationActive={false} label={{ position: "top", fontSize: 11, fill: "var(--muted-foreground)" }}>
                   {bands.map((b) => (
                     <Cell key={b.band} fill={BAND_COLORS[b.band] ?? "var(--chart-2)"} />
                   ))}

@@ -168,6 +168,39 @@ export interface AuditEvent {
   detail: Record<string, unknown>;
 }
 
+export interface ActivityEvent extends AuditEvent {
+  application_id?: string | null;
+  reference?: string | null;
+  merchant_name?: string | null;
+}
+
+export interface PeriodMetrics {
+  applications: number;
+  approved: number;
+  declined: number;
+  approval_rate: number;
+  approved_volume: number;
+  average_score: number;
+  fraud_referrals: number;
+}
+
+export interface TrendPoint {
+  date: string;
+  applications: number;
+  approved: number;
+  declined: number;
+  approved_volume: number;
+}
+
+export interface PortfolioTrends {
+  days: number;
+  start: string;
+  end: string;
+  points: TrendPoint[];
+  current: PeriodMetrics;
+  previous: PeriodMetrics;
+}
+
 export interface ScheduleRow {
   n: number;
   due_date: string;

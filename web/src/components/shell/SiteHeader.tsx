@@ -16,6 +16,7 @@ import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 
 import { CommandMenu } from "./CommandMenu";
+import { NotificationsBell } from "./NotificationsBell";
 import { useCrumbLabel } from "./crumb";
 import { sectionFor } from "./nav";
 
@@ -71,6 +72,7 @@ export function SiteHeader() {
         <div className="w-28 shrink-0 sm:w-auto">
           <CommandMenu />
         </div>
+        <NotificationsBell />
       </div>
     </header>
   );

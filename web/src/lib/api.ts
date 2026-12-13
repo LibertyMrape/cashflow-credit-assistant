@@ -1,4 +1,5 @@
 import type {
+  ActivityEvent,
   Application,
   ApplicationSummary,
   AuditEvent,
@@ -8,6 +9,7 @@ import type {
   MerchantSummary,
   OrgSettings,
   PortfolioSummary,
+  PortfolioTrends,
   ProfileUpdate,
   SampleSummary,
   Schedule,
@@ -106,6 +108,12 @@ export const api = {
   health: () => request<Health>(`${BASE}/health`, undefined, { redirectOn401: false }),
   samples: () => call<SampleSummary[]>("/api/samples"),
   portfolio: () => call<PortfolioSummary>("/api/portfolio/summary"),
+  trends: (days: number) => call<PortfolioTrends>(`/api/portfolio/trends?days=${days}`),
+  activity: (params: { limit?: number; action?: string; q?: string; since?: string } = {}) => {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") qs.set(k, String(v));
+    return call<ActivityEvent[]>(`/api/activity${qs.size ? `?${qs}` : ""}`);
+  },
   applications: (params: { status?: string; q?: string } = {}) => {
     const qs = new URLSearchParams();
     if (params.status) qs.set("status", params.status);
