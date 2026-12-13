@@ -4,18 +4,21 @@ from __future__ import annotations
 
 import logging
 import os
-import threading
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
-from . import __version__, db, ingest
+from . import __version__, db, ingest, users
 from . import applications as apps
+from .auth import Principal, current_user, require_writer
 from .config import get_settings
+from .permissions import check_decision, with_permissions
+from .routes_accounts import router as accounts_router
 from .schemas import Assessment, AssessRequest, MerchantInfo, SampleSummary
-from .security import SecurityMiddleware, rate_limit, require_officer
+from .security import SecurityMiddleware, rate_limit
 from .service import assess, list_samples, load_sample, sample_info
 from .whatsapp.bot import Bot, notify_decision
 from .whatsapp.providers import InboundMessage, MetaCloudProvider, TwilioProvider
@@ -26,6 +29,9 @@ log = logging.getLogger(__name__)
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 TAGS = [
+    {"name": "accounts", "description": "Sign-in, your profile, and user management (admin)."},
+    {"name": "merchants", "description": "Merchant profiles derived from their applications."},
+    {"name": "settings", "description": "Organisation settings (admin to change)."},
     {"name": "applications", "description": "Loan-officer workflow: applications, decisions, audit trail."},
     {"name": "assessment", "description": "Stateless scoring of transaction data."},
     {"name": "whatsapp", "description": "Merchant WhatsApp assistant: webhooks and simulator."},
@@ -47,8 +53,8 @@ app.add_middleware(SecurityMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_settings().cors_origins,
-    allow_methods=["GET", "POST", "DELETE"],
-    allow_headers=["Content-Type", "X-API-Key", "X-Officer", "X-Request-ID"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+    allow_headers=["Authorization", "Content-Type", "X-API-Key", "X-Officer", "X-Request-ID"],
     expose_headers=["X-Request-ID"],
 )
 
@@ -58,22 +64,32 @@ async def application_error(_: Request, exc: apps.ApplicationError) -> JSONRespo
     return JSONResponse(status_code=exc.status_code, content={"detail": str(exc)})
 
 
-_seed_lock = threading.Lock()
-_seeded_paths: set[str] = set()
+@app.exception_handler(users.UserError)
+async def user_error(_: Request, exc: users.UserError) -> JSONResponse:
+    return JSONResponse(status_code=exc.status_code, content={"detail": str(exc)})
 
 
-def ensure_seeded() -> None:
-    """Load the demo portfolio on first use of an empty database (idempotent)."""
-    s = get_settings()
-    if not s.seed_demo_data or s.database_path in _seeded_paths:
-        return
-    with _seed_lock:
-        if s.database_path not in _seeded_paths:
-            apps.seed_demo_data()
-            _seeded_paths.add(s.database_path)
+@app.exception_handler(RequestValidationError)
+async def validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
+    """Errors are always one plain sentence (docs/ACCOUNTS.md); the first problem is enough to act on."""
+    errors = exc.errors()
+    if not errors:
+        return JSONResponse(status_code=422, content={"detail": "The request is not valid."})
+    first = errors[0]
+    field = ".".join(str(p) for p in first.get("loc", ()) if p not in ("body", "query", "path", "header", "form"))
+    message = str(first.get("msg", "is not valid")).removeprefix("Value error, ").rstrip(".")
+    detail = f"{field}: {message}." if field else f"{message}."
+    return JSONResponse(status_code=422, content={"detail": detail})
 
 
-officer = [Depends(require_officer), Depends(ensure_seeded)]
+ensure_seeded = apps.ensure_demo_portfolio
+
+
+# Any signed-in user (viewer, officer, admin) or service key may read.
+signed_in = [Depends(current_user), Depends(ensure_seeded)]
+
+
+app.include_router(accounts_router)
 
 
 # ================================================================== meta
@@ -101,7 +117,16 @@ def health() -> dict:
         "auth_enabled": s.auth_enabled,
         "database": database,
         "whatsapp_provider": s.whatsapp_provider,
+        "demo_accounts": _demo_accounts(),
     }
+
+
+def _demo_accounts() -> bool:
+    try:
+        users.ensure_accounts()
+        return users.demo_accounts_available()
+    except Exception:
+        return False
 
 
 # ================================================================== stateless assessment (v1, unchanged)
@@ -176,13 +201,15 @@ class DecisionResult(BaseModel):
     whatsapp: dict
 
 
-@app.get("/api/portfolio/summary", response_model=apps.PortfolioSummary, tags=["applications"], dependencies=officer)
+@app.get("/api/portfolio/summary", response_model=apps.PortfolioSummary, tags=["applications"], dependencies=signed_in)
 def portfolio() -> apps.PortfolioSummary:
     """Headline numbers for the overview dashboard."""
     return apps.portfolio_summary()
 
 
-@app.get("/api/applications", response_model=list[apps.ApplicationSummary], tags=["applications"], dependencies=officer)
+@app.get(
+    "/api/applications", response_model=list[apps.ApplicationSummary], tags=["applications"], dependencies=signed_in
+)
 def applications_list(
     status: apps.Status | None = None, q: str | None = Query(None, max_length=80)
 ) -> list[apps.ApplicationSummary]:
@@ -197,9 +224,12 @@ def applications_list(
     tags=["applications"],
     dependencies=[Depends(ensure_seeded), Depends(rate_limit("assess"))],
 )
-def applications_from_sample(body: SampleApplicationIn, actor: str = Depends(require_officer)) -> apps.Application:
-    """Open an application for one of the sample merchants."""
-    return apps.create_from_sample(body.sample_id, phone=body.phone, source="web", actor=actor)
+def applications_from_sample(body: SampleApplicationIn, who: Principal = Depends(require_writer)) -> apps.Application:
+    """Open an application for one of the sample merchants (officers and admins)."""
+    created = apps.create_from_sample(
+        body.sample_id, phone=body.phone, source="web", actor=who.name, actor_role=who.role
+    )
+    return with_permissions(who, created)
 
 
 @app.post(
@@ -217,7 +247,7 @@ async def applications_upload(
     currency: str = Form("USD", min_length=3, max_length=3),
     phone: str | None = Form(None, max_length=20),
     consent: bool = Form(False, description="Merchant consented to processing of their data"),
-    actor: str = Depends(require_officer),
+    who: Principal = Depends(require_writer),
 ) -> apps.Application:
     """Open an application from an uploaded statement. Requires recorded merchant consent."""
     if not consent:
@@ -228,14 +258,22 @@ async def applications_upload(
     except ingest.IngestError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     info = MerchantInfo(name=merchant_name.strip(), business_type=business_type or None, location=location or None)
-    created = apps.create_application(df, info, currency=currency.upper(), phone=phone, source="web", actor=actor)
-    apps.record_event(created.id, actor, "consent_recorded", {"channel": "web"})
-    return created
+    created = apps.create_application(
+        df, info, currency=currency.upper(), phone=phone, source="web", actor=who.name, actor_role=who.role
+    )
+    apps.record_event(created.id, who.name, "consent_recorded", {"channel": "web"}, actor_role=who.role)
+    return with_permissions(who, created)
 
 
-@app.get("/api/applications/{app_id}", response_model=apps.Application, tags=["applications"], dependencies=officer)
-def application_detail(app_id: str) -> apps.Application:
-    return apps.get_application(app_id)
+@app.get(
+    "/api/applications/{app_id}",
+    response_model=apps.Application,
+    tags=["applications"],
+    dependencies=[Depends(ensure_seeded)],
+)
+def application_detail(app_id: str, who: Principal = Depends(current_user)) -> apps.Application:
+    """Full application, plus ``permissions``: what the current user may do with it."""
+    return with_permissions(who, apps.get_application(app_id))
 
 
 @app.post(
@@ -244,18 +282,20 @@ def application_detail(app_id: str) -> apps.Application:
     tags=["applications"],
     dependencies=[Depends(ensure_seeded)],
 )
-def application_decide(app_id: str, body: apps.DecisionIn, actor: str = Depends(require_officer)) -> DecisionResult:
+def application_decide(app_id: str, body: apps.DecisionIn, who: Principal = Depends(current_user)) -> DecisionResult:
     """Approve, decline, refer, disburse or withdraw. Overrides of the model need a written reason.
 
+    Viewers cannot decide; officers can approve or disburse only up to their approval limit.
     The merchant is told on WhatsApp if they have a consented conversation.
     """
-    updated = apps.decide(app_id, body, actor)
+    check_decision(who, apps.get_application(app_id), body)
+    updated = apps.decide(app_id, body, who.name, actor_role=who.role)
     try:
         wa = notify_decision(updated)
     except Exception:  # the decision stands even if the message fails
         log.exception("WhatsApp notification failed")
         wa = {"sent": False, "reason": "error"}
-    return DecisionResult(application=apps.get_application(updated.id), whatsapp=wa)
+    return DecisionResult(application=with_permissions(who, apps.get_application(updated.id)), whatsapp=wa)
 
 
 @app.post(
@@ -264,23 +304,23 @@ def application_decide(app_id: str, body: apps.DecisionIn, actor: str = Depends(
     tags=["applications"],
     dependencies=[Depends(ensure_seeded)],
 )
-def application_callback_done(app_id: str, actor: str = Depends(require_officer)) -> apps.Application:
+def application_callback_done(app_id: str, who: Principal = Depends(require_writer)) -> apps.Application:
     """Mark a merchant's call-back request as handled."""
-    return apps.clear_callback(app_id, actor)
+    return with_permissions(who, apps.clear_callback(app_id, who.name, actor_role=who.role))
 
 
 @app.get(
     "/api/applications/{app_id}/audit",
     response_model=list[apps.AuditEvent],
     tags=["applications"],
-    dependencies=officer,
+    dependencies=signed_in,
 )
 def application_audit(app_id: str) -> list[apps.AuditEvent]:
     return apps.audit_trail(app_id)
 
 
 @app.get(
-    "/api/applications/{app_id}/schedule", response_model=apps.Schedule, tags=["applications"], dependencies=officer
+    "/api/applications/{app_id}/schedule", response_model=apps.Schedule, tags=["applications"], dependencies=signed_in
 )
 def application_schedule(app_id: str) -> apps.Schedule:
     """Repayment schedule for the approved (or offered) amount."""
@@ -288,14 +328,14 @@ def application_schedule(app_id: str) -> apps.Schedule:
 
 
 @app.post(
-    "/api/applications/{app_id}/simulate", response_model=apps.Simulation, tags=["applications"], dependencies=officer
+    "/api/applications/{app_id}/simulate", response_model=apps.Simulation, tags=["applications"], dependencies=signed_in
 )
 def application_simulate(app_id: str, body: apps.SimulationIn) -> apps.Simulation:
     """What-if: test another amount or tenor against the affordability policy."""
     return apps.simulate(app_id, body)
 
 
-@app.get("/api/applications/{app_id}/conversation", tags=["applications"], dependencies=officer)
+@app.get("/api/applications/{app_id}/conversation", tags=["applications"], dependencies=signed_in)
 def application_conversation(app_id: str) -> list[dict]:
     """The merchant's WhatsApp conversation, if any."""
     application = apps.get_application(app_id)
@@ -308,7 +348,7 @@ def application_conversation(app_id: str) -> list[dict]:
 # ================================================================== WhatsApp
 
 
-@app.get("/api/whatsapp/status", tags=["whatsapp"], dependencies=officer)
+@app.get("/api/whatsapp/status", tags=["whatsapp"], dependencies=signed_in)
 def whatsapp_status() -> dict:
     s = get_settings()
     meta, twilio = MetaCloudProvider(s), TwilioProvider(s)
@@ -324,20 +364,25 @@ def whatsapp_status() -> dict:
     }
 
 
-@app.get("/api/whatsapp/conversations", tags=["whatsapp"], dependencies=officer)
+@app.get("/api/whatsapp/conversations", tags=["whatsapp"], dependencies=signed_in)
 def whatsapp_conversations() -> list[dict]:
     with db.connect() as conn:
         return db.list_sessions(conn)
 
 
-@app.get("/api/whatsapp/conversations/{phone}", tags=["whatsapp"], dependencies=officer)
+@app.get("/api/whatsapp/conversations/{phone}", tags=["whatsapp"], dependencies=signed_in)
 def whatsapp_conversation(phone: str) -> dict:
     phone = apps.normalise_phone(phone) or phone
     with db.connect() as conn:
         return {"session": db.get_session(conn, phone), "messages": db.list_messages(conn, phone)}
 
 
-@app.delete("/api/whatsapp/conversations/{phone}", tags=["whatsapp"], dependencies=officer, status_code=204)
+@app.delete(
+    "/api/whatsapp/conversations/{phone}",
+    tags=["whatsapp"],
+    dependencies=[Depends(require_writer), Depends(ensure_seeded)],
+    status_code=204,
+)
 def whatsapp_reset(phone: str) -> Response:
     """Delete a *simulator* conversation so a demo can start again. Real conversations cannot be deleted here."""
     phone = apps.normalise_phone(phone) or phone
@@ -355,7 +400,7 @@ def whatsapp_reset(phone: str) -> Response:
 @app.post(
     "/api/whatsapp/simulate",
     tags=["whatsapp"],
-    dependencies=[Depends(require_officer), Depends(ensure_seeded), Depends(rate_limit("bot"))],
+    dependencies=[Depends(require_writer), Depends(ensure_seeded), Depends(rate_limit("bot"))],
 )
 async def whatsapp_simulate(
     phone: str = Form(..., max_length=20),

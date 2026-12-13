@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ApplicationDetail } from "@/components/views/ApplicationDetail";
 
 export const metadata: Metadata = { title: "Application" };

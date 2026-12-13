@@ -6,6 +6,9 @@ applications   one credit application per merchant assessment
 audit_events   append-only trail of everything that changed an application
 wa_sessions    WhatsApp conversation state per phone number (consent, linked application)
 wa_messages    every inbound and outbound WhatsApp message (idempotent on provider id)
+users          console accounts (scrypt password hashes, role, approval limit)
+sessions       sign-in sessions; only the SHA-256 of each token is stored
+settings       organisation settings as key / JSON value pairs
 
 SQLite keeps the project dependency-free and is plenty for a single-node
 deployment. The module only exposes small functions, so swapping in
@@ -88,7 +91,54 @@ CREATE TABLE IF NOT EXISTS wa_messages (
     created_at          TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_wa_msg_phone ON wa_messages(phone);
+
+CREATE TABLE IF NOT EXISTS users (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    email           TEXT NOT NULL UNIQUE,
+    name            TEXT NOT NULL,
+    role            TEXT NOT NULL,
+    title           TEXT,
+    phone           TEXT,
+    branch          TEXT,
+    approval_limit  REAL,
+    active          INTEGER NOT NULL DEFAULT 1,
+    password_hash   TEXT NOT NULL,
+    created_at      TEXT NOT NULL,
+    updated_at      TEXT NOT NULL,
+    last_login_at   TEXT
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    token_hash      TEXT NOT NULL UNIQUE,
+    user_id         INTEGER NOT NULL REFERENCES users(id),
+    created_at      TEXT NOT NULL,
+    last_seen_at    TEXT NOT NULL,
+    expires_at      TEXT NOT NULL,
+    revoked_at      TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_sessions_user ON sessions(user_id);
+
+CREATE TABLE IF NOT EXISTS settings (
+    key             TEXT PRIMARY KEY,
+    value_json      TEXT NOT NULL,
+    updated_at      TEXT NOT NULL
+);
 """
+
+# Columns added after the first release. CREATE TABLE IF NOT EXISTS leaves old
+# tables alone, so each one is added here when missing (cheap, idempotent).
+MIGRATIONS: list[tuple[str, str, str]] = [
+    ("audit_events", "actor_role", "TEXT"),
+]
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    for table, column, ddl in MIGRATIONS:
+        cols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+        if column not in cols:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+
 
 _lock = threading.RLock()
 _initialised: set[str] = set()
@@ -110,6 +160,7 @@ def connect() -> Iterator[sqlite3.Connection]:
         try:
             if path not in _initialised:
                 conn.executescript(SCHEMA)
+                _migrate(conn)
                 _initialised.add(path)
             yield conn
             conn.commit()
@@ -189,21 +240,49 @@ def next_reference(conn: sqlite3.Connection) -> str:
 # ---------------------------------------------------------------- audit
 
 
-def add_audit(conn: sqlite3.Connection, app_id: str, actor: str, action: str, detail: dict | None = None) -> None:
+def add_audit(
+    conn: sqlite3.Connection,
+    app_id: str,
+    actor: str,
+    action: str,
+    detail: dict | None = None,
+    actor_role: str | None = None,
+) -> None:
     conn.execute(
-        "INSERT INTO audit_events (application_id, at, actor, action, detail_json) VALUES (?, ?, ?, ?, ?)",
-        (app_id, now(), actor, action, json.dumps(detail or {}, default=str)),
+        "INSERT INTO audit_events (application_id, at, actor, actor_role, action, detail_json) VALUES (?, ?, ?, ?, ?, ?)",
+        (app_id, now(), actor, actor_role, action, json.dumps(detail or {}, default=str)),
     )
 
 
-def list_audit(conn: sqlite3.Connection, app_id: str) -> list[dict[str, Any]]:
-    rows = conn.execute("SELECT * FROM audit_events WHERE application_id = ? ORDER BY id ASC", (app_id,)).fetchall()
+def _audit_rows(rows: list[sqlite3.Row]) -> list[dict[str, Any]]:
     out = []
     for r in rows:
         d = dict(r)
         d["detail"] = json.loads(d.pop("detail_json") or "{}")
         out.append(d)
     return out
+
+
+def list_audit(conn: sqlite3.Connection, app_id: str) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        """SELECT e.*, a.reference FROM audit_events e LEFT JOIN applications a ON a.id = e.application_id
+           WHERE e.application_id = ? ORDER BY e.id ASC""",
+        (app_id,),
+    ).fetchall()
+    return _audit_rows(rows)
+
+
+def list_audit_for_applications(conn: sqlite3.Connection, app_ids: list[str], limit: int = 50) -> list[dict[str, Any]]:
+    """Newest-first events across several applications (a merchant's timeline)."""
+    if not app_ids:
+        return []
+    marks = ", ".join("?" for _ in app_ids)
+    rows = conn.execute(
+        f"""SELECT e.*, a.reference FROM audit_events e LEFT JOIN applications a ON a.id = e.application_id
+            WHERE e.application_id IN ({marks}) ORDER BY e.id DESC LIMIT ?""",
+        (*app_ids, limit),
+    ).fetchall()
+    return _audit_rows(rows)
 
 
 # ---------------------------------------------------------------- whatsapp
@@ -269,3 +348,86 @@ def list_messages(conn: sqlite3.Connection, phone: str, limit: int = 200) -> lis
         (phone, limit),
     ).fetchall()
     return [dict(r) for r in rows]
+
+
+def last_message_at(conn: sqlite3.Connection, phone: str) -> str | None:
+    row = conn.execute("SELECT MAX(created_at) FROM wa_messages WHERE phone = ?", (phone,)).fetchone()
+    return row[0] if row else None
+
+
+# ---------------------------------------------------------------- users and sessions
+
+
+def get_user(conn: sqlite3.Connection, user_id: int) -> dict[str, Any] | None:
+    return row_to_dict(conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone())
+
+
+def get_user_by_email(conn: sqlite3.Connection, email: str) -> dict[str, Any] | None:
+    return row_to_dict(conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone())
+
+
+def list_users(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    return [dict(r) for r in conn.execute("SELECT * FROM users ORDER BY name COLLATE NOCASE, id").fetchall()]
+
+
+def insert_user(conn: sqlite3.Connection, record: dict[str, Any]) -> int:
+    ts = now()
+    record = {"created_at": ts, "updated_at": ts, **record}
+    cols = ", ".join(record)
+    marks = ", ".join(f":{k}" for k in record)
+    cur = conn.execute(f"INSERT INTO users ({cols}) VALUES ({marks})", record)
+    return int(cur.lastrowid or 0)
+
+
+def update_user(conn: sqlite3.Connection, user_id: int, **fields: Any) -> None:
+    fields["updated_at"] = now()
+    sets = ", ".join(f"{k} = :{k}" for k in fields)
+    conn.execute(f"UPDATE users SET {sets} WHERE id = :id", {**fields, "id": user_id})
+
+
+def count_active_admins(conn: sqlite3.Connection) -> int:
+    return conn.execute("SELECT COUNT(*) FROM users WHERE role = 'admin' AND active = 1").fetchone()[0]
+
+
+def insert_session(conn: sqlite3.Connection, token_hash: str, user_id: int, expires_at: str) -> None:
+    ts = now()
+    conn.execute(
+        "INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at) VALUES (?, ?, ?, ?, ?)",
+        (token_hash, user_id, ts, ts, expires_at),
+    )
+
+
+def get_session_by_hash(conn: sqlite3.Connection, token_hash: str) -> dict[str, Any] | None:
+    return row_to_dict(conn.execute("SELECT * FROM sessions WHERE token_hash = ?", (token_hash,)).fetchone())
+
+
+def touch_session(conn: sqlite3.Connection, session_id: int, last_seen_at: str, expires_at: str) -> None:
+    conn.execute(
+        "UPDATE sessions SET last_seen_at = ?, expires_at = ? WHERE id = ?", (last_seen_at, expires_at, session_id)
+    )
+
+
+def revoke_sessions(conn: sqlite3.Connection, user_id: int, *, except_id: int | None = None) -> None:
+    conn.execute(
+        "UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL AND id IS NOT ?",
+        (now(), user_id, except_id),
+    )
+
+
+def revoke_session(conn: sqlite3.Connection, session_id: int) -> None:
+    conn.execute("UPDATE sessions SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL", (now(), session_id))
+
+
+# ---------------------------------------------------------------- organisation settings
+
+
+def get_settings_map(conn: sqlite3.Connection) -> dict[str, Any]:
+    return {r["key"]: json.loads(r["value_json"]) for r in conn.execute("SELECT key, value_json FROM settings")}
+
+
+def put_setting(conn: sqlite3.Connection, key: str, value: Any) -> None:
+    conn.execute(
+        """INSERT INTO settings (key, value_json, updated_at) VALUES (?, ?, ?)
+           ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at""",
+        (key, json.dumps(value), now()),
+    )

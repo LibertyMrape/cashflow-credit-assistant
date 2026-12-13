@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import math
 import re
+import threading
 import uuid
 from datetime import UTC, date, datetime
 from typing import Any, Literal
@@ -27,9 +28,12 @@ import pandas as pd
 from pydantic import BaseModel, Field
 
 from . import db
+from .config import get_settings
 from .loan import BAND_POLICY, EXPOSURE_MULTIPLE, MAX_INSTALMENT_SHARE, STRESS_SHARE_OF_WORST_MONTH, annuity_factor
+from .org_settings import get_org_settings
 from .schemas import Assessment, MerchantInfo
 from .service import assess, load_sample, sample_info
+from .users import Role
 
 Status = Literal["in_review", "approved", "declined", "referred", "disbursed", "withdrawn"]
 Action = Literal["approve", "decline", "refer", "disburse", "withdraw"]
@@ -83,6 +87,14 @@ class ApplicationSummary(BaseModel):
     updated_at: str
 
 
+class Permissions(BaseModel):
+    """What the current user may do with this application, so the console never re-implements the rules."""
+
+    can_decide: bool
+    actions: list[Action]
+    reason: str | None
+
+
 class Application(ApplicationSummary):
     phone: str | None
     approved_tenor: int | None
@@ -92,14 +104,18 @@ class Application(ApplicationSummary):
     is_override: bool
     allowed_actions: list[str]
     assessment: Assessment
+    permissions: Permissions | None = None
 
 
 class AuditEvent(BaseModel):
     id: int
     at: str
     actor: str
+    actor_role: Role | None = None
     action: str
     detail: dict[str, Any]
+    application_id: str | None = None
+    reference: str | None = None
 
 
 class DecisionIn(BaseModel):
@@ -214,6 +230,10 @@ def _summary(row: dict[str, Any]) -> ApplicationSummary:
     )
 
 
+def summary_from_row(row: dict[str, Any]) -> ApplicationSummary:
+    return _summary(row)
+
+
 def _full(row: dict[str, Any]) -> Application:
     base = _summary(row).model_dump()
     return Application(
@@ -241,6 +261,7 @@ def create_application(
     source: str = "web",
     sample_id: str | None = None,
     actor: str = "system",
+    actor_role: str | None = None,
     use_llm: bool = True,
 ) -> Application:
     phone = normalise_phone(phone)
@@ -288,6 +309,7 @@ def create_application(
                 "model_decision": result.loan.decision,
                 "fraud_risk": result.fraud.risk_level,
             },
+            actor_role=actor_role,
         )
         row = db.get_application(conn, app_id)
     assert row is not None
@@ -295,14 +317,21 @@ def create_application(
 
 
 def create_from_sample(
-    sample_id: str, *, phone: str | None = None, source: str = "web", actor: str = "system"
+    sample_id: str,
+    *,
+    phone: str | None = None,
+    source: str = "web",
+    actor: str = "system",
+    actor_role: str | None = None,
 ) -> Application:
     try:
         df = load_sample(sample_id)
     except KeyError:
         raise ApplicationError(f"Unknown sample '{sample_id}'.", 404) from None
     info = sample_info(sample_id)
-    return create_application(df, info, phone=phone, source=source, sample_id=sample_id, actor=actor)
+    return create_application(
+        df, info, phone=phone, source=source, sample_id=sample_id, actor=actor, actor_role=actor_role
+    )
 
 
 def get_application(app_id: str) -> Application:
@@ -325,7 +354,16 @@ def audit_trail(app_id: str) -> list[AuditEvent]:
         return [AuditEvent(**e) for e in db.list_audit(conn, app.id)]
 
 
-def decide(app_id: str, decision: DecisionIn, actor: str) -> Application:
+def approve_amount(app: Application, decision: DecisionIn) -> float:
+    """The principal an approve or disburse puts at risk; used for policy and approval-limit checks."""
+    if decision.action == "approve":
+        return decision.amount if decision.amount is not None else app.assessment.loan.amount
+    if decision.action == "disburse":
+        return app.approved_amount or 0.0
+    return 0.0
+
+
+def decide(app_id: str, decision: DecisionIn, actor: str, actor_role: str | None = None) -> Application:
     """Apply an officer action with policy checks; returns the updated application."""
     app = get_application(app_id)
     if decision.action not in TRANSITIONS.get(app.status, set()):
@@ -338,8 +376,12 @@ def decide(app_id: str, decision: DecisionIn, actor: str) -> Application:
     override_reasons: list[str] = []
 
     if decision.action == "approve":
-        amount = decision.amount if decision.amount is not None else loan.amount
-        tenor = decision.tenor_months if decision.tenor_months is not None else (loan.tenor_months or 6)
+        amount = approve_amount(app, decision)
+        tenor = (
+            decision.tenor_months
+            if decision.tenor_months is not None
+            else (loan.tenor_months or get_org_settings().default_tenor_months)
+        )
         if amount <= 0:
             raise ApplicationError("Enter an amount to approve; the model made no offer for this merchant.")
         exposure_cap = EXPOSURE_MULTIPLE * features.avg_monthly_inflow
@@ -386,29 +428,32 @@ def decide(app_id: str, decision: DecisionIn, actor: str) -> Application:
                 "reason": reason or None,
                 "override": override_reasons or None,
             },
+            actor_role=actor_role,
         )
         row = db.get_application(conn, app.id)
     assert row is not None
     return _full(row)
 
 
-def request_callback(app_id: str, actor: str, note: str = "") -> None:
+def request_callback(app_id: str, actor: str, note: str = "") -> None:  # merchant-initiated (WhatsApp)
     with db.connect() as conn:
         db.update_application(conn, app_id, needs_callback=1)
         db.add_audit(conn, app_id, actor, "callback_requested", {"note": note or None})
 
 
-def clear_callback(app_id: str, actor: str) -> Application:
+def clear_callback(app_id: str, actor: str, actor_role: str | None = None) -> Application:
     app = get_application(app_id)
     with db.connect() as conn:
         db.update_application(conn, app.id, needs_callback=0)
-        db.add_audit(conn, app.id, actor, "callback_done", {})
+        db.add_audit(conn, app.id, actor, "callback_done", {}, actor_role=actor_role)
     return get_application(app.id)
 
 
-def record_event(app_id: str, actor: str, action: str, detail: dict | None = None) -> None:
+def record_event(
+    app_id: str, actor: str, action: str, detail: dict | None = None, actor_role: str | None = None
+) -> None:
     with db.connect() as conn:
-        db.add_audit(conn, app_id, actor, action, detail)
+        db.add_audit(conn, app_id, actor, action, detail, actor_role=actor_role)
 
 
 # ---------------------------------------------------------------- calculators
@@ -592,6 +637,21 @@ def seed_demo_data() -> int:
     for sample_id, phone, actions in DEMO_SCRIPT:
         app = create_from_sample(sample_id, phone=phone, source="demo", actor="Demo seed")
         for action, extra in actions:
-            app = decide(app.id, DecisionIn(action=action, **extra), actor="Rudo Moyo (demo officer)")
+            app = decide(app.id, DecisionIn(action=action, **extra), actor="Rudo Moyo", actor_role="officer")
         created += 1
     return created
+
+
+_seed_lock = threading.Lock()
+_seeded_paths: set[str] = set()
+
+
+def ensure_demo_portfolio() -> None:
+    """Load the demo portfolio on first use of an empty database (idempotent). Used as a FastAPI dependency."""
+    s = get_settings()
+    if not s.seed_demo_data or s.database_path in _seeded_paths:
+        return
+    with _seed_lock:
+        if s.database_path not in _seeded_paths:
+            seed_demo_data()
+            _seeded_paths.add(s.database_path)

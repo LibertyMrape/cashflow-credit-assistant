@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui/skeleton";
 import { WhatsAppView } from "@/components/views/WhatsAppView";
 
 export const metadata: Metadata = { title: "WhatsApp assistant" };

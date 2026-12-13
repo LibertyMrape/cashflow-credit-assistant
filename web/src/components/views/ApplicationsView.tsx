@@ -1,17 +1,23 @@
 "use client";
 
-import { Download, PlusCircle, Search } from "lucide-react";
+import { CirclePlus, Download, Search, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "@/lib/api";
-import { cn, STATUS_META } from "@/lib/format";
+import { STATUS_META } from "@/lib/format";
+import { useSession } from "@/lib/session";
 import type { ApplicationSummary } from "@/lib/types";
 import { useApi } from "@/lib/useApi";
 
 import { ApplicationsTable } from "../ApplicationsTable";
-import { Button, Card, EmptyState, Input, PageHeader } from "../ui";
+import { EmptyState, PageHeader } from "../shared";
 
 const FILTERS = ["", "in_review", "referred", "approved", "disbursed", "declined", "withdrawn"];
 
@@ -45,6 +51,7 @@ export function ApplicationsView() {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
+  const { canWork } = useSession();
   const status = params.get("status") ?? "";
   const [q, setQ] = useState(params.get("q") ?? "");
   const [debounced, setDebounced] = useState(q);
@@ -64,14 +71,18 @@ export function ApplicationsView() {
   };
 
   const exportCsv = () => {
-    const blob = new Blob([toCsv(list.data ?? [])], { type: "text/csv;charset=utf-8" });
+    const rows = list.data ?? [];
+    const blob = new Blob([toCsv(rows)], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = `applications${status ? `-${status}` : ""}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+    toast.success("Export ready", { description: `${rows.length} application${rows.length === 1 ? "" : "s"} saved as CSV.` });
   };
+
+  const filtered = Boolean(debounced || status);
 
   return (
     <>
@@ -80,57 +91,91 @@ export function ApplicationsView() {
         description="Every loan application from the web console and WhatsApp, with the model's view and the officer's decision."
         actions={
           <>
-            <Button onClick={exportCsv} disabled={!list.data?.length}>
-              <Download aria-hidden className="h-4 w-4" /> Export CSV
+            <Button variant="outline" onClick={exportCsv} disabled={!list.data?.length}>
+              <Download aria-hidden /> Export CSV
             </Button>
-            <Link
-              href="/assess"
-              className="inline-flex h-9 items-center gap-2 rounded-lg bg-accent px-3.5 text-sm font-medium text-accent-fg hover:opacity-90"
-            >
-              <PlusCircle aria-hidden className="h-4 w-4" /> New assessment
-            </Link>
+            {canWork && (
+              <Button asChild>
+                <Link href="/assess">
+                  <CirclePlus aria-hidden /> New assessment
+                </Link>
+              </Button>
+            )}
           </>
         }
       />
 
-      <Card>
-        <div className="flex flex-col gap-3 border-b border-line p-4 md:flex-row md:items-center md:justify-between">
-          <div role="tablist" aria-label="Filter by status" className="-mx-1 flex flex-wrap gap-1">
-            {FILTERS.map((f) => (
-              <button
-                key={f || "all"}
-                role="tab"
-                aria-selected={status === f}
-                onClick={() => setStatus(f)}
-                className={cn(
-                  "rounded-md px-2.5 py-1.5 text-xs font-medium",
-                  status === f ? "bg-fg text-bg" : "text-fg-2 hover:bg-surface-2",
-                )}
-              >
-                {f ? STATUS_META[f].label : "All"}
-              </button>
-            ))}
-          </div>
+      <Card className="gap-0 overflow-hidden py-0">
+        <div className="flex flex-col gap-3 border-b p-3 md:flex-row md:items-center md:justify-between">
+          <Tabs value={status || "all"} onValueChange={(v) => setStatus(v === "all" ? "" : v)} className="min-w-0">
+            <div className="-mx-1 overflow-x-auto px-1">
+              <TabsList aria-label="Filter by status">
+                {FILTERS.map((f) => (
+                  <TabsTrigger key={f || "all"} value={f || "all"} className="px-2.5 text-xs">
+                    {f ? STATUS_META[f].label : "All"}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </div>
+          </Tabs>
           <div className="relative md:w-72">
-            <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+            <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <label htmlFor="app-search" className="sr-only">
               Search applications
             </label>
-            <Input id="app-search" type="search" placeholder="Search merchant or reference" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" />
+            <Input
+              id="app-search"
+              type="search"
+              placeholder="Search merchant or reference"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              className="h-8 pl-8"
+            />
           </div>
         </div>
         <ApplicationsTable
           rows={list.data ?? []}
           loading={list.loading && !list.data}
           error={list.error}
+          onRetry={() => void list.reload()}
           empty={
-            <EmptyState title="No applications match" action={debounced || status ? <Button size="sm" onClick={() => { setQ(""); setStatus(""); }}>Clear filters</Button> : undefined}>
-              Try another status or search term.
-            </EmptyState>
+            filtered ? (
+              <EmptyState
+                icon={<Search />}
+                title="No applications match"
+                action={
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setQ("");
+                      setStatus("");
+                    }}
+                  >
+                    <X aria-hidden /> Clear filters
+                  </Button>
+                }
+              >
+                Try another status or search term.
+              </EmptyState>
+            ) : (
+              <EmptyState
+                title="No applications yet"
+                action={
+                  canWork && (
+                    <Button asChild size="sm">
+                      <Link href="/assess">Run the first assessment</Link>
+                    </Button>
+                  )
+                }
+              >
+                Applications appear here when an officer runs an assessment or a merchant applies on WhatsApp.
+              </EmptyState>
+            )
           }
         />
         {list.data && list.data.length > 0 && (
-          <p className="border-t border-line px-5 py-3 text-xs text-muted" aria-live="polite">
+          <p className="border-t px-5 py-3 text-xs text-muted-foreground tabular-nums" aria-live="polite">
             {list.data.length} application{list.data.length === 1 ? "" : "s"}
           </p>
         )}

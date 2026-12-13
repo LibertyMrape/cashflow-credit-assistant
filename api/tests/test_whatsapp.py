@@ -4,9 +4,10 @@ import hmac
 import json
 
 import pytest
+from conftest import sign_in
 from fastapi.testclient import TestClient
 
-from app import db
+from app import db, users
 from app.config import reset_settings
 from app.main import app
 from app.security import limiter
@@ -25,8 +26,9 @@ def client(tmp_path, monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     reset_settings()
     db.reset_cache()
+    users.reset_cache()
     limiter.reset()
-    yield TestClient(app)
+    yield sign_in(TestClient(app))
     reset_settings()
 
 
