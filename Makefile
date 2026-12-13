@@ -14,8 +14,8 @@ setup: ## Create the Python venv and install web dependencies
 	$(BIN)/python -m pip install -r api/requirements-dev.txt
 	cd web && npm install
 
-api: ## Run the API on :8000 with auto-reload
-	cd api && .venv/$(notdir $(BIN))/python -m uvicorn app.main:app --reload --port 8000
+api: ## Run the API on :8100 with auto-reload
+	cd api && .venv/$(notdir $(BIN))/python -m uvicorn app.main:app --reload --port 8100
 
 web: ## Run the Next.js dev server on :3000
 	cd web && npm run dev

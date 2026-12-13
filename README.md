@@ -164,7 +164,7 @@ cd api
 python -m venv .venv
 source .venv/bin/activate          # Windows (Git Bash): source .venv/Scripts/activate
 pip install -r requirements-dev.txt
-uvicorn app.main:app --reload --port 8000
+uvicorn app.main:app --reload --port 8100
 
 # Web (second terminal)
 cd web
@@ -200,7 +200,7 @@ python api/scripts/generate_samples.py --seed 7   # a different random draw
 
 ## API
 
-Interactive docs at `http://localhost:8000/docs` (OpenAPI generated from the pydantic models).
+Interactive docs at `http://127.0.0.1:8100/docs` (or `:8000` under Docker) (OpenAPI generated from the pydantic models).
 
 | Method | Path | Purpose |
 |---|---|---|
