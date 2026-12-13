@@ -1,13 +1,16 @@
 "use client";
 
-import { BadgeCheck, Camera, ChevronLeft, Circle, CircleCheck, Eye, FileText, Info, Lock, Mic, Phone as PhoneIcon, Plus, RotateCcw, SendHorizontal, Video, X } from "lucide-react";
+import { BadgeCheck, BellOff, BookOpen, Camera, ChevronLeft, CircleCheck, CircleDashed, ExternalLink, FlaskConical, Radio, ShieldCheck, UserCheck, Eye, FileText, Info, Lock, Mic, Phone as PhoneIcon, Plus, RotateCcw, SendHorizontal, Video, X } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Progress } from "@/components/ui/progress";
+import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
@@ -26,54 +29,152 @@ import { ErrorAlert, PageHeader, Panel, Spinner, ToneBadge } from "../shared";
 const TEST_PHONE = "+263710000999";
 const QUICK = ["Hi", "YES", "1", "2", "3", "4", "5", "6", "DEMO", "HELP", "STOP"];
 
+type StepState = "done" | "todo" | "optional" | "later";
+
+const STEP_BADGE: Record<StepState, { label: string; className: string }> = {
+  done: { label: "Done", className: "border-positive/20 bg-positive/10 text-positive" },
+  todo: { label: "To do", className: "border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-400" },
+  optional: { label: "Optional", className: "border-border bg-muted text-muted-foreground" },
+  later: { label: "Later", className: "border-border bg-muted text-muted-foreground" },
+};
+
+const GUIDE_URL = "https://github.com/libertymrape/cashflow-credit-assistant/blob/main/docs/WHATSAPP.md";
+
 function SetupChecklist({ className }: { className?: string }) {
   const status = useApi("wa-status", api.waStatus);
   const s = status.data;
   const meta = s?.providers.meta;
-  const steps: [string, boolean, string][] = [
-    ["Simulator", true, "Built in. Talks to the real bot logic and database, never sends a message."],
-    [
-      "Meta developer app with the free test number",
-      Boolean(meta?.configured),
-      "Create a Meta developer account and a WhatsApp app, then set WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID and WHATSAPP_APP_SECRET on the API.",
-    ],
-    ["Webhook", Boolean(meta?.configured), `Point the app's webhook at ${meta?.webhook_url ?? "/webhooks/whatsapp/meta"} with your WHATSAPP_VERIFY_TOKEN.`],
-    ["Decision template", Boolean(s?.decision_template), "Optional. An approved template lets decisions reach merchants who last wrote more than 24 hours ago."],
-    ["Dedicated business number", s?.active_provider === "meta" && Boolean(meta?.configured), "Later, a spare SIM that is not used on WhatsApp today."],
+  const live = s?.active_provider === "meta" && Boolean(meta?.configured);
+
+  const steps: { title: string; hint: string; state: StepState }[] = [
+    { title: "Simulator", hint: "Runs the real bot and database in this console.", state: "done" },
+    { title: "Meta app and test number", hint: "Add the access token, phone number ID and app secret to the API.", state: meta?.configured ? "done" : "todo" },
+    { title: "Webhook", hint: "Point Meta at the API's webhook with your verify token.", state: meta?.configured ? "done" : "todo" },
+    { title: "Decision template", hint: "Reaches merchants who last wrote over 24 hours ago.", state: s?.decision_template ? "done" : "optional" },
+    { title: "Business number", hint: "A spare SIM that isn't on WhatsApp today.", state: live ? "done" : "later" },
   ];
+  const required = steps.filter((x) => x.state !== "optional" && x.state !== "later");
+  const done = required.filter((x) => x.state === "done").length;
+
   return (
-    <Panel
-      id="setup"
-      title="Connection"
-      className={className}
-      actions={s && <ToneBadge tone={s.active_provider === "simulator" ? "info" : "positive"}>Active: {s.active_provider}</ToneBadge>}
-    >
+    <Card id="setup" className={cn("gap-0 overflow-hidden py-0", className)} aria-labelledby="setup-h" role="region">
+      <div className="flex items-start justify-between gap-3 border-b px-5 py-4">
+        <div className="min-w-0">
+          <h2 id="setup-h" className="text-sm font-semibold">
+            WhatsApp channel
+          </h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">How merchants reach this assistant</p>
+        </div>
+        {s && (
+          <span
+            className={cn(
+              "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium",
+              live ? STEP_BADGE.done.className : STEP_BADGE.todo.className,
+            )}
+          >
+            <span aria-hidden className={cn("size-1.5 rounded-full", live ? "bg-positive" : "animate-pulse bg-amber-500")} />
+            {live ? "Live" : "Test mode"}
+          </span>
+        )}
+      </div>
+
       {status.error ? (
-        <ErrorAlert title="Could not load the connection status">{status.error.message}</ErrorAlert>
+        <div className="p-5">
+          <ErrorAlert title="Could not load the connection status">{status.error.message}</ErrorAlert>
+        </div>
       ) : !s ? (
-        <Skeleton className="h-48" />
+        <div className="space-y-3 p-5">
+          <Skeleton className="h-16" />
+          <Skeleton className="h-40" />
+        </div>
       ) : (
-        <ol className="space-y-4">
-          {steps.map(([title, done, hint]) => (
-            <li key={title} className="flex gap-3">
-              {done ? (
-                <CircleCheck aria-label="Done" className="mt-0.5 size-4 shrink-0 text-positive" />
-              ) : (
-                <Circle aria-label="Not set up" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-              )}
-              <span>
-                <span className="block text-sm font-medium">{title}</span>
-                <span className="block text-xs leading-snug text-muted-foreground">{hint}</span>
+        <>
+          <div className="px-5 py-4">
+            <div className="flex items-center gap-3 rounded-lg border bg-muted/40 p-3">
+              <span className="grid size-9 shrink-0 place-items-center rounded-md bg-background shadow-xs ring-1 ring-border">
+                {live ? <Radio aria-hidden className="size-4 text-positive" /> : <FlaskConical aria-hidden className="size-4 text-muted-foreground" />}
               </span>
-            </li>
-          ))}
-        </ol>
+              <div className="min-w-0">
+                <p className="text-sm font-medium capitalize">{live ? "Meta Cloud API" : "Simulator"}</p>
+                <p className="truncate text-xs text-muted-foreground">{live ? "Messages go to real WhatsApp numbers" : "No message leaves this console"}</p>
+              </div>
+            </div>
+            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+              <dt className="text-muted-foreground">Provider</dt>
+              <dd className="text-right font-medium capitalize">{s.active_provider}</dd>
+              <dt className="text-muted-foreground">Outbound sends</dt>
+              <dd className="text-right font-medium">{live ? "On" : "Simulated"}</dd>
+              <dt className="text-muted-foreground">Decision template</dt>
+              <dd className="text-right font-medium">{s.decision_template ? "Approved" : "Not set"}</dd>
+            </dl>
+          </div>
+
+          <Separator />
+
+          <div className="px-5 py-4">
+            <div className="flex items-baseline justify-between">
+              <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Go-live checklist</h3>
+              <span className="text-xs tabular-nums text-muted-foreground">
+                {done} of {required.length}
+              </span>
+            </div>
+            <Progress value={(done / required.length) * 100} className="mt-2 h-1.5" aria-label="Setup progress" />
+            <ol className="mt-4 space-y-3.5">
+              {steps.map((step) => (
+                <li key={step.title} className="flex gap-3">
+                  {step.state === "done" ? (
+                    <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-positive" />
+                  ) : (
+                    <CircleDashed aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground/70" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-sm font-medium">{step.title}</span>
+                      <span className={cn("shrink-0 rounded-md border px-1.5 py-px text-[10px] font-medium", STEP_BADGE[step.state].className)}>
+                        {STEP_BADGE[step.state].label}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs leading-snug text-muted-foreground">{step.hint}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+
+          <Separator />
+
+          <div className="px-5 py-4">
+            <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Safeguards</h3>
+            <ul className="mt-3 space-y-2.5 text-xs">
+              {(
+                [
+                  [ShieldCheck, "Signed webhooks", "Provider signature checked on every message"],
+                  [UserCheck, "Consent first", "Merchant replies YES before data is used"],
+                  [BellOff, "Opt out", "STOP ends contact at any time"],
+                ] as const
+              ).map(([Icon, title, hint]) => (
+                <li key={title} className="flex items-start gap-2.5">
+                  <Icon aria-hidden className="mt-px size-3.5 shrink-0 text-positive" />
+                  <span>
+                    <span className="font-medium">{title}</span>
+                    <span className="text-muted-foreground"> · {hint}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="border-t bg-muted/30 px-5 py-3">
+            <Button asChild variant="outline" size="sm" className="w-full">
+              <a href={GUIDE_URL} target="_blank" rel="noreferrer">
+                <BookOpen aria-hidden /> Setup guide
+                <ExternalLink aria-hidden className="ml-auto size-3.5 text-muted-foreground" />
+              </a>
+            </Button>
+          </div>
+        </>
       )}
-      <p className="mt-5 border-t pt-4 text-xs leading-relaxed text-muted-foreground">
-        Messages from merchants are verified with the provider&apos;s signature before the bot reads them. Merchants must reply YES before any data is
-        used, and STOP opts them out at any time.
-      </p>
-    </Panel>
+    </Card>
   );
 }
 
@@ -253,7 +354,7 @@ export function WhatsAppView() {
             </div>
           </div>
 
-          <div className="-mx-4 -mt-5 -mb-[1.875rem] md:m-0 md:flex md:justify-center md:rounded-2xl md:border md:bg-[radial-gradient(circle_at_50%_0%,color-mix(in_oklch,var(--primary)_12%,transparent),transparent_60%)] md:px-4 md:py-8">
+          <div className="-mx-4 -mt-5 -mb-[1.875rem] md:m-0 md:flex md:justify-center md:rounded-xl md:border md:bg-card md:px-4 md:py-8 md:shadow-sm">
             <PhoneFrame statusClassName="bg-[#f6f6f6] text-black dark:bg-[#0b141a] dark:text-white">
               {/* WhatsApp on iOS: light bar, back chevron, avatar, name with the business tick, call buttons. */}
               <div className="flex shrink-0 items-center gap-1 border-b border-black/10 bg-[#f6f6f6]/95 px-1.5 py-1.5 backdrop-blur dark:border-white/10 dark:bg-[#0b141a]/95">
