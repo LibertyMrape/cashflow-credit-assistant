@@ -1,6 +1,6 @@
 "use client";
 
-import { MessageCircle, RotateCw, Search, Store } from "lucide-react";
+import { ChevronRight, MessageCircle, RotateCw, Search, Store } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -111,7 +111,37 @@ export function MerchantsView() {
           </EmptyState>
         ) : (
           <div className={loading ? "opacity-60 transition-opacity" : undefined} aria-busy={loading || undefined}>
-            <div className="overflow-x-auto">
+            <ul className="divide-y md:hidden">
+              {rows.map((m) => (
+                <li key={m.id}>
+                  <Link
+                    href={`/merchants/${encodeURIComponent(m.id)}`}
+                    className="flex items-center gap-3 px-4 py-3.5 outline-none active:bg-muted/70 focus-visible:bg-muted/50"
+                  >
+                    <BandBadge band={m.latest_band} />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-baseline justify-between gap-2">
+                        <span className="truncate text-[15px] font-medium">{m.name}</span>
+                        <span className="shrink-0 text-xs text-muted-foreground">{relative(m.last_activity_at)}</span>
+                      </span>
+                      <span className="mt-1 flex items-center justify-between gap-2">
+                        <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                          <span className="truncate">{m.location ?? m.sector ?? "Location not recorded"}</span>
+                          {m.whatsapp_consent && <MessageCircle aria-label="WhatsApp consent given" className="size-3 shrink-0 text-positive" />}
+                          <span aria-hidden>·</span>
+                          <span className="shrink-0 tabular-nums">
+                            {m.applications} app{m.applications === 1 ? "" : "s"}
+                          </span>
+                        </span>
+                        <StatusBadge status={m.latest_status} />
+                      </span>
+                    </span>
+                    <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground/60" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden overflow-x-auto md:block">
               <Table className="min-w-[880px]">
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">

@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, MessageCircle, Phone, Printer, ShieldAlert, TriangleAlert } from "lucide-react";
+import { Building2, Ellipsis, MessageCircle, Phone, Printer, ShieldAlert, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -83,6 +84,75 @@ function DecisionButtons({ app, onPick }: { app: Application; onPick: (a: Decisi
           </Tooltip>
         );
       })}
+    </>
+  );
+}
+
+/** Phone layout: the decision sits in a bar above the tab bar, within thumb reach. */
+function MobileDecisionBar({ app, onPick }: { app: Application; onPick: (a: DecisionAction) => void }) {
+  const { user } = useSession();
+  if (!user || user.role === "viewer" || app.allowed_actions.length === 0) return null;
+  const perms = app.permissions;
+  const can = (act: DecisionAction) => (perms ? perms.actions.includes(act) : true);
+  const reason = perms?.reason ?? "You can't take this action on this application.";
+  const ordered = [...app.allowed_actions].sort((x, y) => Number(ACTION_META[y].variant === "default") - Number(ACTION_META[x].variant === "default"));
+  const [main, ...rest] = ordered;
+  const inline = rest.length === 1 ? rest : [];
+  const menu = rest.length > 1 ? rest : [];
+  const blocked = !can(main);
+
+  const destructive = (act: DecisionAction) => ACTION_META[act].variant === "destructive";
+  return (
+    <>
+      <div aria-hidden className="h-20 md:hidden" />
+      <div className="fixed inset-x-0 bottom-[calc(58px+env(safe-area-inset-bottom))] z-20 border-t bg-background/90 px-4 py-3 backdrop-blur-xl backdrop-saturate-150 md:hidden print:hidden">
+        {blocked && <p className="mb-2 line-clamp-2 text-xs text-muted-foreground">{reason}</p>}
+        <div className="flex items-center gap-2">
+          <Button
+            className={cn("h-11 flex-1 rounded-xl text-[15px]", destructive(main) && "bg-transparent text-destructive")}
+            variant={destructive(main) ? "outline" : ACTION_META[main].variant}
+            disabled={blocked}
+            onClick={() => onPick(main)}
+          >
+            {ACTION_META[main].label}
+          </Button>
+          {inline.map((act) => (
+            <Button
+              key={act}
+              variant="outline"
+              className={cn("h-11 flex-1 rounded-xl text-[15px]", destructive(act) && "text-destructive hover:text-destructive")}
+              disabled={!can(act)}
+              onClick={() => onPick(act)}
+            >
+              {ACTION_META[act].label}
+            </Button>
+          ))}
+          {menu.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="icon" className="size-11 shrink-0 rounded-xl" aria-label="More decisions">
+                  <Ellipsis aria-hidden />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" side="top" className="min-w-48">
+                <DropdownMenuLabel className="text-xs text-muted-foreground">Other decisions</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {menu.map((act) => (
+                  <DropdownMenuItem
+                    key={act}
+                    disabled={!can(act)}
+                    variant={destructive(act) ? "destructive" : "default"}
+                    className="py-2.5 text-[15px]"
+                    onSelect={() => onPick(act)}
+                  >
+                    {ACTION_META[act].label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
+      </div>
     </>
   );
 }
@@ -196,10 +266,12 @@ export function ApplicationDetail() {
                 <Building2 aria-hidden /> Merchant
               </Link>
             </Button>
-            <Button variant="ghost" onClick={() => window.print()}>
+            <Button variant="ghost" onClick={() => window.print()} className="hidden md:inline-flex">
               <Printer aria-hidden /> Print
             </Button>
-            <DecisionButtons app={app} onPick={setAction} />
+            <div className="hidden md:contents">
+              <DecisionButtons app={app} onPick={setAction} />
+            </div>
           </>
         }
       />
@@ -386,6 +458,7 @@ export function ApplicationDetail() {
         </div>
       </div>
 
+      <MobileDecisionBar app={app} onPick={setAction} />
       <DecisionDialog app={app} action={action} onClose={() => setAction(null)} onDone={onDecided} />
     </>
   );

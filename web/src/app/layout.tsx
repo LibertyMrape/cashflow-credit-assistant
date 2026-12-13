@@ -10,9 +10,15 @@ export const metadata: Metadata = {
   title: { default: "Cashflow Credit", template: "%s · Cashflow Credit" },
   description:
     "Loan officer console for cash-flow based SME lending: explainable scoring, safe loan sizing, fraud checks, audit trail and a WhatsApp assistant for merchants.",
+  applicationName: "Cashflow Credit",
+  appleWebApp: { capable: true, title: "Cashflow", statusBarStyle: "default" },
+  formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#fafafa" },
     { media: "(prefers-color-scheme: dark)", color: "#09090b" },

@@ -92,10 +92,11 @@ export function ApplicationsView() {
         actions={
           <>
             <Button variant="outline" onClick={exportCsv} disabled={!list.data?.length}>
-              <Download aria-hidden /> Export CSV
+              <Download aria-hidden /> <span className="sm:hidden">Export</span>
+              <span className="hidden sm:inline">Export CSV</span>
             </Button>
             {canWork && (
-              <Button asChild>
+              <Button asChild className="hidden md:inline-flex">
                 <Link href="/assess">
                   <CirclePlus aria-hidden /> New assessment
                 </Link>

@@ -33,7 +33,7 @@ function LoadingProfile() {
           <Skeleton className="h-4 w-72" />
         </div>
       </div>
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         {Array.from({ length: 4 }, (_, i) => (
           <Skeleton key={i} className="h-24 rounded-xl" />
         ))}
@@ -169,7 +169,7 @@ export function MerchantProfileView() {
         </div>
       </div>
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Kpi label="Applications" value={m.applications} hint={`Last activity ${relative(m.last_activity_at)}`} />
         <Kpi label="Total approved" value={money(m.total_approved, m.currency)} />
         <Kpi label="Total disbursed" value={money(m.total_disbursed, m.currency)} />

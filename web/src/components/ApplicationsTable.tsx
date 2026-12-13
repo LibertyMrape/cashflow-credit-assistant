@@ -1,6 +1,6 @@
 "use client";
 
-import { MessageCircle, Phone } from "lucide-react";
+import { ChevronRight, MessageCircle, Phone } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -54,6 +54,9 @@ export function ApplicationsTable({
   if (rows.length === 0) return <>{empty ?? <EmptyState title="No applications yet">Run an assessment to create the first one.</EmptyState>}</>;
 
   return (
+    <>
+      <ApplicationCards rows={rows} />
+      <div className="hidden md:block">
     <Table className="min-w-[760px]">
       <TableHeader>
         <TableRow className="hover:bg-transparent">
@@ -121,5 +124,47 @@ export function ApplicationsTable({
         })}
       </TableBody>
     </Table>
+      </div>
+    </>
+  );
+}
+
+/** Phone layout: one tappable row per application, no sideways scrolling. */
+function ApplicationCards({ rows }: { rows: ApplicationSummary[] }) {
+  return (
+    <ul className="divide-y md:hidden">
+      {rows.map((a) => {
+        const amount = a.approved_amount ?? a.offered_amount;
+        return (
+          <li key={a.id}>
+            <Link
+              href={`/applications/${a.id}`}
+              className="flex items-center gap-3 px-4 py-3.5 outline-none active:bg-muted/70 focus-visible:bg-muted/50"
+            >
+              <BandBadge band={a.band} />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-baseline justify-between gap-2">
+                  <span className="truncate text-[15px] font-medium">{a.merchant_name}</span>
+                  <span className="shrink-0 text-sm font-medium tabular-nums">
+                    {amount > 0 ? money(amount, a.currency) : <span className="text-muted-foreground">None</span>}
+                  </span>
+                </span>
+                <span className="mt-1 flex items-center justify-between gap-2">
+                  <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                    <span className="tabular-nums">Score {a.score}</span>
+                    {a.source === "whatsapp" && <MessageCircle aria-label="From WhatsApp" className="size-3 shrink-0" />}
+                    {a.needs_callback && <Phone aria-label="Call-back asked" className="size-3 shrink-0 text-warning" />}
+                    <span aria-hidden>·</span>
+                    <span className="truncate">{dateOnly(a.created_at)}</span>
+                  </span>
+                  <StatusBadge status={a.status} />
+                </span>
+              </span>
+              <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground/60" />
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

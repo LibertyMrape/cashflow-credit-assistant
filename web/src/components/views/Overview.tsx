@@ -54,7 +54,7 @@ export function Overview() {
         description="Where every application stands, how the book is performing and what needs an officer today."
         actions={
           canWork && (
-            <Button asChild>
+            <Button asChild className="hidden md:inline-flex">
               <Link href="/assess">
                 <CirclePlus aria-hidden /> New assessment
               </Link>
@@ -78,7 +78,7 @@ export function Overview() {
         </div>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         {s ? (
           <>
             <Kpi label="Applications" value={s.total_applications.toLocaleString()} hint={`${s.by_status.in_review ?? 0} waiting for a decision`} icon={<Users />} />
@@ -92,11 +92,11 @@ export function Overview() {
             <Kpi label="Average score" value={s.average_score.toFixed(0)} hint="Scale 300 to 850" icon={<Gauge />} />
           </>
         ) : (
-          Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[110px] rounded-xl" />)
+          Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[96px] rounded-xl sm:h-[110px]" />)
         )}
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-3">
+      <div className="mt-4 grid gap-4 sm:mt-6 sm:gap-6 lg:grid-cols-3">
         <Panel id="pipeline" title="Pipeline" description="Applications by status">
           {s ? (
             <ul className="space-y-3.5">
@@ -189,7 +189,7 @@ export function Overview() {
         </Panel>
       </div>
 
-      <Card className="mt-6 gap-0 overflow-hidden py-0" role="region" aria-labelledby="recent-h">
+      <Card className="mt-4 gap-0 overflow-hidden py-0 sm:mt-6" role="region" aria-labelledby="recent-h">
         <SectionHeader
           id="recent-h"
           title="Recent applications"

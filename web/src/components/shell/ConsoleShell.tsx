@@ -9,6 +9,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { SessionProvider, useSession } from "@/lib/session";
 
 import { AppSidebar } from "./AppSidebar";
+import { MobileTabBar } from "./MobileTabBar";
 import { SiteHeader } from "./SiteHeader";
 
 function SessionBanner() {
@@ -43,10 +44,11 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
         <AppSidebar />
         <SidebarInset className="min-w-0">
           <SiteHeader />
-          <div id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 outline-none sm:px-6 lg:px-8 lg:py-8">
+          <div id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 pt-5 pb-[calc(env(safe-area-inset-bottom)+5.5rem)] outline-none sm:px-6 md:pt-6 md:pb-8 lg:px-8 lg:py-8">
             <SessionBanner />
             {children}
           </div>
+          <MobileTabBar />
         </SidebarInset>
       </SidebarProvider>
     </SessionProvider>

@@ -59,8 +59,8 @@ function Crumbs() {
 
 export function SiteHeader() {
   return (
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 md:rounded-t-xl print:hidden">
-      <div className="flex w-full items-center gap-2 px-4 lg:px-6">
+    <header className="sticky top-0 z-20 flex shrink-0 items-center gap-2 border-b bg-background/85 pt-[env(safe-area-inset-top)] backdrop-blur-xl backdrop-saturate-150 md:rounded-t-xl md:bg-background/95 print:hidden">
+      <div className="flex h-14 w-full items-center gap-2 px-4 lg:px-6">
         <SidebarTrigger className="-ml-1" />
         <Separator orientation="vertical" className="mr-1 data-[orientation=vertical]:h-4" />
         <div className="min-w-0 flex-1">

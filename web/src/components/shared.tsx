@@ -39,10 +39,10 @@ export function PageHeader({
   eyebrow?: ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+    <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:gap-4 md:flex-row md:items-end md:justify-between">
       <div className="min-w-0">
         {eyebrow && <div className="mb-1.5 text-xs font-medium text-muted-foreground">{eyebrow}</div>}
-        <h1 className="text-2xl font-semibold tracking-tight text-balance">{title}</h1>
+        <h1 className="text-[1.375rem] leading-tight font-semibold tracking-tight text-balance sm:text-2xl">{title}</h1>
         {description && <p className="mt-1.5 max-w-2xl text-sm text-pretty text-muted-foreground">{description}</p>}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2 print:hidden">{actions}</div>}
@@ -124,17 +124,17 @@ export function Spinner({ className }: { className?: string }) {
 
 export function Kpi({ label, value, hint, icon }: { label: string; value: ReactNode; hint?: ReactNode; icon?: ReactNode }) {
   return (
-    <Card className="gap-0 px-5 py-4">
-      <div className="flex items-center justify-between text-sm text-muted-foreground">
-        <span>{label}</span>
+    <Card className="gap-0 px-4 py-3.5 sm:px-5 sm:py-4">
+      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground sm:text-sm">
+        <span className="truncate">{label}</span>
         {icon && (
           <span aria-hidden className="text-muted-foreground [&_svg]:size-4">
             {icon}
           </span>
         )}
       </div>
-      <div className="mt-2 text-2xl font-semibold tracking-tight tabular-nums">{value}</div>
-      {hint && <div className="mt-1 text-xs text-muted-foreground">{hint}</div>}
+      <div className="mt-1.5 truncate text-xl font-semibold tracking-tight tabular-nums sm:mt-2 sm:text-2xl">{value}</div>
+      {hint && <div className="mt-1 line-clamp-2 text-[11px] leading-snug text-muted-foreground sm:text-xs">{hint}</div>}
     </Card>
   );
 }

@@ -135,12 +135,22 @@
   --color-brand-soft: var(--brand-soft);
 }
 
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
   html {
     color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
   }
   html.dark {
     color-scheme: dark;
@@ -151,6 +161,15 @@
   }
   ::selection {
     background: color-mix(in oklch, var(--primary) 22%, transparent);
+  }
+}
+
+/* iOS zooms into any field under 16px when it gets focus; keep phones at 16px. */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea,
+  select {
+    font-size: 16px;
   }
 }
 
