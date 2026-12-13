@@ -176,8 +176,19 @@ Configuration lives in [`.env.example`](.env.example). Everything works **offlin
 with five demo applications and the WhatsApp bot runs in simulator mode. Set `OPENAI_API_KEY` only if you want the
 LLM-written merchant explanation. If the API runs elsewhere, set `API_URL` for the web server.
 
-To lock the console down, set `OFFICER_API_KEYS` on the API and the matching `API_KEY` on the web app. To connect real
-WhatsApp, follow [docs/WHATSAPP.md](docs/WHATSAPP.md).
+Everyone signs in. With `SEED_DEMO_DATA=true` (the default) three demo accounts are created once:
+
+| Email | Password | Role | Approval limit |
+|---|---|---|---|
+| `admin@cashflow.demo` | `DemoAdmin#2026` | admin | none |
+| `officer@cashflow.demo` | `DemoOfficer#2026` | officer | USD 5,000 |
+| `viewer@cashflow.demo` | `DemoViewer#2026` | viewer | none |
+
+Viewers can see everything but change nothing; officers open applications, refer, decline, withdraw and approve or
+disburse up to their limit; admins approve any amount and manage users and settings. For a real deployment set
+`SEED_DEMO_DATA=false` and create the first admin with `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD`.
+Scripts can still use a service key from `OFFICER_API_KEYS` (acting as admin). The full contract is in
+[docs/ACCOUNTS.md](docs/ACCOUNTS.md). To connect real WhatsApp, follow [docs/WHATSAPP.md](docs/WHATSAPP.md).
 
 On Windows, `powershell -ExecutionPolicy Bypass -File scripts\dev.ps1` sets everything up and opens the API and the console in two windows (add `-ApiPort 8200 -WebPort 3200` if those ports are taken).
 
@@ -186,7 +197,7 @@ A `Makefile` wraps the common commands: `make setup`, `make api`, `make web`, `m
 ### Tests & checks
 
 ```bash
-cd api && pytest                    # 122 tests: engine, fraud rules, officer workflow, overrides, audit, WhatsApp bot and webhooks
+cd api && pytest                    # 151 tests: engine, fraud rules, officer workflow, accounts and permissions, WhatsApp
 cd api && ruff check . && ruff format --check .
 cd web && npm run lint && npm run build
 ```
@@ -204,7 +215,12 @@ Interactive docs at `http://127.0.0.1:8100/docs` (or `:8000` under Docker) (Open
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/health` | Liveness, database, auth mode and WhatsApp provider |
+| GET | `/health` | Liveness, database, auth mode, WhatsApp provider and `demo_accounts` |
+| POST | `/api/auth/login` · `/api/auth/logout` | Sign in (returns a session token) and out |
+| GET, PATCH | `/api/auth/me` · `/api/me` | Your profile; `POST /api/me/password` changes your password |
+| GET, POST, PATCH | `/api/users` · `/api/users/{id}` | User management (admin) |
+| GET | `/api/merchants` · `/api/merchants/{id}` | Merchant profiles derived from their applications |
+| GET, PATCH | `/api/settings` | Organisation settings (admin to change) |
 | GET | `/api/samples` | List the synthetic sample merchants |
 | GET | `/api/samples/{id}/assessment` | Full assessment of a sample merchant |
 | POST | `/api/assess` | Assess a JSON list of transactions |
@@ -222,7 +238,8 @@ Interactive docs at `http://127.0.0.1:8100/docs` (or `:8000` under Docker) (Open
 | GET, POST | `/webhooks/whatsapp/meta` | Meta Cloud API verification and signed inbound messages |
 | POST | `/webhooks/whatsapp/twilio` | Twilio signed inbound messages |
 
-Officer endpoints take `X-API-Key` when `OFFICER_API_KEYS` is set, and `X-Officer` for the name written to the audit trail.
+Everything under `/api/` except samples, `/api/assess*` and login needs `Authorization: Bearer <token>` from
+`/api/auth/login`, or a service key: `X-API-Key` (from `OFFICER_API_KEYS`) plus `X-Officer` for the audit-trail name.
 
 ```bash
 curl http://localhost:8000/health
