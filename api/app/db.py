@@ -310,7 +310,9 @@ def backdate_application(conn: sqlite3.Connection, app_id: str, created_at: date
     """Move an application and its audit trail into the past (demo history only)."""
     from datetime import timedelta
 
-    events = conn.execute("SELECT id, action FROM audit_events WHERE application_id = ? ORDER BY id", (app_id,)).fetchall()
+    events = conn.execute(
+        "SELECT id, action FROM audit_events WHERE application_id = ? ORDER BY id", (app_id,)
+    ).fetchall()
     last = created_at
     decided_at = None
     for i, e in enumerate(events):

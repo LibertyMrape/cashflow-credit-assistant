@@ -650,7 +650,12 @@ def portfolio_trends(days: int = 30) -> PortfolioTrends:
     start = end - timedelta(days=days - 1)
     prev_start = start - timedelta(days=days)
 
-    points = {start + timedelta(days=i): TrendPoint(date=(start + timedelta(days=i)).isoformat(), applications=0, approved=0, declined=0, approved_volume=0.0) for i in range(days)}
+    points = {
+        start + timedelta(days=i): TrendPoint(
+            date=(start + timedelta(days=i)).isoformat(), applications=0, approved=0, declined=0, approved_volume=0.0
+        )
+        for i in range(days)
+    }
     for r in rows:
         d = _day(r["created_at"])
         if d in points:
@@ -692,10 +697,17 @@ def portfolio_trends(days: int = 30) -> PortfolioTrends:
 
 
 def activity(
-    limit: int = 100, action: str | None = None, actor: str | None = None, q: str | None = None, since: str | None = None
+    limit: int = 100,
+    action: str | None = None,
+    actor: str | None = None,
+    q: str | None = None,
+    since: str | None = None,
 ) -> list[ActivityEvent]:
     with db.connect() as conn:
-        return [ActivityEvent(**e) for e in db.list_activity(conn, limit=limit, action=action, actor=actor, q=q, since=since)]
+        return [
+            ActivityEvent(**e)
+            for e in db.list_activity(conn, limit=limit, action=action, actor=actor, q=q, since=since)
+        ]
 
 
 # ---------------------------------------------------------------- demo data

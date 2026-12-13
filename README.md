@@ -9,7 +9,7 @@
 [![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
-[![Tests](https://img.shields.io/badge/tests-122%20passing-brightgreen)](api/tests)
+[![Tests](https://img.shields.io/badge/tests-168%20passing-brightgreen)](api/tests)
 
 **[▶ Try the live demo](https://cashflow-credit-assistant.vercel.app)** · [API docs](https://cashflow-credit-api.vercel.app/docs)
 
@@ -58,7 +58,7 @@ This project turns that data into a lending decision a loan officer can trust *a
 
 | | |
 |---|---|
-| 📥 **Flexible ingestion** | CSV or JSON from mobile-money statements or sales logs. Recognises common column names (`date`/`time`, `type`=credit/debit, signed amounts, `customer`/`msisdn`…). |
+| 📥 **Flexible ingestion** | PDF, Excel, Word, CSV or JSON from bank and mobile-money statements or sales logs. Recognises common column names (`date`/`time`, `type`=credit/debit, signed amounts, `customer`/`msisdn`…). |
 | 🧮 **Transparent scorecard** | Additive logistic scorecard over nine cash-flow factors: every point is attributable, monotonic by construction (tested). |
 | 💰 **Safe loan sizing** | Instalment ≤ 30% of median net cash flow, worst-month stress test, exposure limit, risk-based tenor and price. |
 | 🚩 **Fraud detection** | Six explainable rules plus an Isolation Forest over daily behaviour; high risk turns an offer into a manual referral. |
@@ -79,9 +79,13 @@ This project turns that data into a lending decision a loan officer can trust *a
 |---|---|
 | ![Applications](docs/screenshots/console-applications.png) | ![New assessment](docs/screenshots/new-assessment.png) |
 
-| Dark theme | Phone |
+| Activity log | Dark theme |
 |---|---|
-| ![Dark theme](docs/screenshots/console-dark.png) | ![Phone layout](docs/screenshots/mobile.png) |
+| ![Activity log](docs/screenshots/activity-log.png) | ![Dark theme](docs/screenshots/console-dark.png) |
+
+| Phone: overview | Phone: WhatsApp chat |
+|---|---|
+| <img src="docs/screenshots/mobile.png" alt="Phone layout" width="320"> | <img src="docs/screenshots/mobile-whatsapp.png" alt="WhatsApp chat on a phone" width="320"> |
 
 ### What the sample merchants get
 
@@ -292,7 +296,7 @@ cashflow-credit-assistant/
 │   │                     console (applications · db · security · config · main)
 │   │   └── whatsapp/     bot · providers (simulator, Meta, Twilio)
 │   ├── scripts/          generate_samples.py
-│   └── tests/            pytest suite (122 tests)
+│   └── tests/            pytest suite (168 tests)
 ├── web/                  Next.js 16 officer console (App Router, TypeScript, Tailwind 4, Recharts)
 ├── data/samples/         synthetic merchant CSVs + index.json
 ├── docs/                 SCORING.md · FRAUD_RULES.md · WHATSAPP.md · screenshots/
