@@ -38,6 +38,9 @@ class Settings:
 
     # Console accounts. Sessions slide: each use pushes the expiry SESSION_TTL_HOURS further out.
     session_ttl_hours: float = field(default_factory=lambda: float(os.getenv("SESSION_TTL_HOURS", "12")))
+    # Signs session tokens so any server instance can check them, even one with its own empty
+    # database (serverless hosts run several instances, each with its own SQLite file in /tmp).
+    session_secret: str = field(default_factory=lambda: os.getenv("SESSION_SECRET", ""))
     # First admin for real deployments (SEED_DEMO_DATA=false). Created once if the email is not taken.
     bootstrap_admin_email: str = field(default_factory=lambda: os.getenv("BOOTSTRAP_ADMIN_EMAIL", "").strip().lower())
     bootstrap_admin_password: str = field(default_factory=lambda: os.getenv("BOOTSTRAP_ADMIN_PASSWORD", ""))

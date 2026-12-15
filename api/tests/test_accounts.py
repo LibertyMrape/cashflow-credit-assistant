@@ -99,6 +99,58 @@ def test_expired_session_is_rejected(client):
     assert client.get("/api/auth/me", headers=headers).status_code == 401
 
 
+def _other_instance():
+    """Forget every session row, as a fresh serverless instance with its own database would."""
+    with db.connect() as conn:
+        conn.execute("DELETE FROM sessions")
+
+
+def test_signed_token_works_on_another_instance(client, monkeypatch):
+    monkeypatch.setenv("SESSION_SECRET", "test-secret-for-signing")
+    reset_settings()
+    headers = bearer(client, OFFICER)
+    _other_instance()
+    r = client.get("/api/auth/me", headers=headers)
+    assert r.status_code == 200 and r.json()["email"] == OFFICER[0]
+    assert client.get("/api/applications", headers=headers).status_code == 200
+
+
+def test_without_secret_another_instance_rejects_the_token(client):
+    headers = bearer(client, OFFICER)
+    _other_instance()
+    assert client.get("/api/auth/me", headers=headers).status_code == 401
+
+
+def test_tampered_or_expired_signed_token_is_rejected(client, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from app import auth
+
+    monkeypatch.setenv("SESSION_SECRET", "test-secret-for-signing")
+    reset_settings()
+    token = login(client, ADMIN).json()["token"]
+    _other_instance()
+    random_part, payload, sig = token.split(".")
+    forged = auth._b64(b'{"e":"admin@cashflow.demo","x":9999999999}')
+    for bad in (f"{random_part}.{forged}.{sig}", f"{random_part}.{payload}.{sig[:-2]}AA"):
+        assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {bad}"}).status_code == 401
+    expired = auth._new_token(ADMIN[0], datetime.now(UTC) - timedelta(minutes=1))
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {expired}"}).status_code == 401
+    monkeypatch.setenv("SESSION_SECRET", "a-different-secret")
+    reset_settings()
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+
+
+def test_signed_token_for_deactivated_user_is_rejected(client, monkeypatch):
+    monkeypatch.setenv("SESSION_SECRET", "test-secret-for-signing")
+    reset_settings()
+    headers = bearer(client, VIEWER)
+    with db.connect() as conn:
+        conn.execute("UPDATE users SET active = 0 WHERE email = ?", (VIEWER[0],))
+    _other_instance()
+    assert client.get("/api/auth/me", headers=headers).status_code == 401
+
+
 def test_patch_me(client):
     headers = bearer(client, OFFICER)
     r = client.patch("/api/me", json={"name": "Rudo Chari", "branch": "Harare CBD", "phone": " "}, headers=headers)

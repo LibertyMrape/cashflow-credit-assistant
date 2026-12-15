@@ -13,6 +13,9 @@ All bodies are JSON. Errors are `{"detail": "<plain sentence>"}`. Times are ISO-
   calls; with a service key the actor is taken from `x-officer` and treated as role `admin`.
 - Sessions: random 32-byte token, only its SHA-256 is stored, expiry 12 hours (`SESSION_TTL_HOURS`), sliding
   `last_seen_at`. Logout and password change revoke sessions.
+- Serverless hosting (Vercel): set `SESSION_SECRET` to a long random value. Tokens then also carry an
+  HMAC-SHA256-signed email and expiry, so an instance whose `/tmp` database never saw the login still accepts
+  them. Such an instance can't see a revocation made elsewhere, so the token stays valid there until it expires.
 - Passwords: `hashlib.scrypt` (n=2**14, r=8, p=1, 16-byte salt), constant-time compare, min length 10.
 - Login is rate limited per IP and per email (5 per minute), same error for unknown email and wrong password.
 

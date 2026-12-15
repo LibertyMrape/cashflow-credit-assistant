@@ -6,6 +6,12 @@ Sessions slide: each use (at most once a minute, to spare writes) moves the
 expiry ``SESSION_TTL_HOURS`` further out. Logout, password changes and
 deactivation revoke them.
 
+With ``SESSION_SECRET`` set, the token also carries a signed email and expiry.
+Serverless hosts run several instances, each with its own SQLite file, so a
+request can land on an instance that never saw the login. That instance checks
+the signature instead and finds the account by email. Such a token cannot be
+revoked there before it expires; the console drops it on logout anyway.
+
 Two ways in:
 
 * ``Authorization: Bearer <token>`` from the console's server (the browser
@@ -16,8 +22,10 @@ Two ways in:
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
+import json
 import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -82,10 +90,52 @@ def _ttl() -> timedelta:
 # ---------------------------------------------------------------- sessions
 
 
-def create_session(user_id: int) -> tuple[str, str]:
+def _b64(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def _unb64(text: str) -> bytes:
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def _sign(secret: str, message: str) -> str:
+    return _b64(hmac.new(secret.encode(), message.encode(), hashlib.sha256).digest())
+
+
+def _new_token(email: str, expires: datetime) -> str:
+    random_part = secrets.token_urlsafe(32)
+    secret = get_settings().session_secret
+    if not secret or not email:
+        return random_part
+    payload = _b64(json.dumps({"e": email, "x": int(expires.timestamp())}, separators=(",", ":")).encode())
+    body = f"{random_part}.{payload}"
+    return f"{body}.{_sign(secret, body)}"
+
+
+def _signed_email(token: str, now: datetime) -> str | None:
+    """The email in a token this deployment signed and that has not expired, else None."""
+    secret = get_settings().session_secret
+    parts = token.split(".")
+    if not secret or len(parts) != 3:
+        return None
+    body = f"{parts[0]}.{parts[1]}"
+    if not hmac.compare_digest(_sign(secret, body), parts[2]):
+        return None
+    try:
+        data = json.loads(_unb64(parts[1]))
+        email, expires = str(data["e"]), int(data["x"])
+    except (ValueError, KeyError, TypeError):
+        return None
+    if expires <= now.timestamp():
+        return None
+    return email
+
+
+def create_session(user_id: int, email: str = "") -> tuple[str, str]:
     """Return ``(token, expires_at)``; only the token's hash is stored."""
-    token = secrets.token_urlsafe(32)
-    expires_at = _iso(datetime.now(UTC) + _ttl())
+    expires = datetime.now(UTC) + _ttl()
+    token = _new_token(email, expires)
+    expires_at = _iso(expires)
     with db.connect() as conn:
         db.insert_session(conn, _hash_token(token), user_id, expires_at)
     return token, expires_at
@@ -95,7 +145,9 @@ def lookup_session(token: str) -> Principal | None:
     now = datetime.now(UTC)
     with db.connect() as conn:
         session = db.get_session_by_hash(conn, _hash_token(token))
-        if session is None or session["revoked_at"] is not None:
+        if session is None:
+            return _lookup_signed(conn, token, now)
+        if session["revoked_at"] is not None:
             return None
         if datetime.fromisoformat(session["expires_at"]) <= now:
             return None
@@ -108,6 +160,18 @@ def lookup_session(token: str) -> Principal | None:
     return Principal(
         name=user.name, role=user.role, approval_limit=user.approval_limit, user=user, session_id=session["id"]
     )
+
+
+def _lookup_signed(conn, token: str, now: datetime) -> Principal | None:
+    """A token from a login handled by another instance: trust its signature, not this database."""
+    email = _signed_email(token, now)
+    if email is None:
+        return None
+    row = db.get_user_by_email(conn, email)
+    if row is None or not row["active"]:
+        return None
+    user = users.to_user(row)
+    return Principal(name=user.name, role=user.role, approval_limit=user.approval_limit, user=user)
 
 
 def revoke(principal: Principal) -> None:
@@ -136,7 +200,7 @@ def login(request: Request, body: LoginIn) -> LoginOut:
         raise HTTPException(status_code=401, detail=BAD_CREDENTIALS)
     if not users.verify_password(body.password, row["password_hash"]) or not row["active"]:
         raise HTTPException(status_code=401, detail=BAD_CREDENTIALS)
-    token, expires_at = create_session(row["id"])
+    token, expires_at = create_session(row["id"], row["email"])
     with db.connect() as conn:
         db.update_user(conn, row["id"], last_login_at=db.now())
     return LoginOut(token=token, expires_at=expires_at, user=users.get_user(row["id"]))
