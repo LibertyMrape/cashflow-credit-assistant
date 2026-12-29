@@ -29,6 +29,7 @@ import { FeatureGrid } from "../FeatureGrid";
 import { FraudPanel } from "../FraudPanel";
 import { LoanCard } from "../LoanCard";
 import { ReasonList } from "../ReasonList";
+import { RepaymentPanel } from "../RepaymentPanel";
 import { ScoreGauge } from "../ScoreGauge";
 import { useCrumb } from "../shell/crumb";
 import { Simulator } from "../Simulator";
@@ -372,6 +373,8 @@ export function ApplicationDetail() {
               <p className="mt-3 text-xs text-muted-foreground">{app.permissions.reason}</p>
             )}
           </Panel>
+
+          {app.status === "disbursed" && <RepaymentPanel app={app} canWork={canWork} onSaved={refreshAll} />}
 
           <Panel id="offer" title="Model offer">
             <LoanCard loan={a.loan} />

@@ -26,6 +26,8 @@ def _default_db_path() -> str:
 @dataclass(frozen=True)
 class Settings:
     database_path: str = field(default_factory=lambda: os.getenv("DATABASE_PATH", _default_db_path()))
+    # postgresql://user:pass@host/db keeps data in Postgres (needed on serverless hosts); empty means SQLite.
+    database_url: str = field(default_factory=lambda: os.getenv("DATABASE_URL", "").strip())
     seed_demo_data: bool = field(default_factory=lambda: os.getenv("SEED_DEMO_DATA", "true").lower() != "false")
 
     # Service keys for scripts and server-to-server calls (X-API-Key + X-Officer, acting as admin).

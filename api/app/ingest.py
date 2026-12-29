@@ -30,14 +30,47 @@ _ALIASES: dict[str, list[str]] = {
     "time": ["time", "transaction_time"],
     "amount": ["amount", "value", "amt", "transaction_amount", "total"],
     "direction": ["direction", "type", "dr_cr", "flow", "transaction_type", "credit_debit"],
-    "counterparty": ["counterparty", "party", "customer", "payer", "payee", "msisdn", "account", "other_party"],
+    "counterparty": [
+        "counterparty",
+        "party",
+        "customer",
+        "payer",
+        "payee",
+        "msisdn",
+        "account",
+        "other_party",
+        "sender_receiver",
+        "from_to",
+        "beneficiary",
+        "recipient",
+        "mobile_number",
+    ],
     "channel": ["channel", "source", "method", "payment_method"],
-    "description": ["description", "details", "narration", "memo", "reference", "note", "particulars"],
+    "description": [
+        "description",
+        "details",
+        "narration",
+        "memo",
+        "reference",
+        "note",
+        "particulars",
+        "transaction_details",
+        "transaction_description",
+    ],
     # Statements that split money in and money out into two columns.
     "credit": ["credit", "credits", "credit_amount", "paid_in", "money_in", "deposit", "deposits", "received", "cr"],
     "debit": ["debit", "debits", "debit_amount", "paid_out", "money_out", "withdrawal", "withdrawals", "sent", "dr"],
+    # Running balance after each transaction, used only to check that the statement adds up.
+    "balance": [
+        "balance",
+        "running_balance",
+        "balance_after",
+        "closing_balance",
+        "available_balance",
+        "ledger_balance",
+    ],
 }
-_TIMESTAMP_EXTRA = ["value_date", "posting_date", "trans_date", "txn_date", "date_and_time"]
+_TIMESTAMP_EXTRA = ["value_date", "posting_date", "trans_date", "txn_date", "date_and_time", "transaction_date_time"]
 _ALIASES["timestamp"] += _TIMESTAMP_EXTRA
 
 SUPPORTED_EXTENSIONS = (".csv", ".txt", ".json", ".xlsx", ".xlsm", ".docx", ".pdf")
@@ -84,7 +117,7 @@ def _money(values: pd.Series) -> tuple[pd.Series, pd.Series]:
 
     Returns the signed amounts and the direction implied by a CR/DR suffix (or None).
     """
-    text = values.fillna("").astype(str).str.strip()
+    text = values.astype(object).where(values.notna(), "").astype(str).str.strip()
     lower = text.str.lower()
     hint = pd.Series(
         ["in" if re.search(r"\bcr\.?$", t) else "out" if re.search(r"\bdr\.?$", t) else None for t in lower],
@@ -176,13 +209,49 @@ def normalise(df: pd.DataFrame) -> pd.DataFrame:
             "description": _text("description", ""),
         }
     )
+    balance_check = _check_balances(df, amount, direction)
     out = out.dropna(subset=["timestamp", "amount"])
     out = out[out["amount"] > 0]
     if out.empty:
         raise IngestError("No valid rows: check the date and amount columns.")
     if len(out) < 10:
         raise IngestError("At least 10 valid transactions are required for an assessment.")
-    return out.sort_values("timestamp").reset_index(drop=True)
+    out = out.sort_values("timestamp").reset_index(drop=True)
+    out.attrs = {**df.attrs}
+    if balance_check:
+        out.attrs["balance_check"] = balance_check
+    return out
+
+
+BALANCE_TOLERANCE = 0.02  # currency units; rounding on statements is to the cent
+
+
+def _check_balances(df: pd.DataFrame, amount: pd.Series, direction: pd.Series) -> dict[str, Any] | None:
+    """Check that each row's running balance equals the previous balance plus or minus the amount.
+
+    Statements list oldest-first or newest-first, so both orders are tried and the better fit is kept.
+    Returns None when there is no balance column or too few rows to judge.
+    """
+    col = _find(df.columns, "balance")
+    if col is None:
+        return None
+    balance, _ = _money(df[col])
+    signed = amount.abs().where(direction == "in", -amount.abs())
+    rows = pd.DataFrame({"balance": balance, "signed": signed}).dropna().reset_index(drop=True)
+    if len(rows) < 5:
+        return None
+    step = rows["balance"].diff()
+    ascending = (step - rows["signed"]).abs()[1:]  # balance[i] = balance[i-1] + amount[i]
+    descending = (-step - rows["signed"].shift(1)).abs()[1:]  # newest first: balance[i-1] = balance[i] + amount[i-1]
+    errors = (
+        ascending if (ascending > BALANCE_TOLERANCE).sum() <= (descending > BALANCE_TOLERANCE).sum() else descending
+    )
+    bad = errors[errors > BALANCE_TOLERANCE]
+    examples = [
+        f"Row {i + 1}: balance {rows['balance'][i]:,.2f} is {errors[i]:,.2f} away from what the amounts give"
+        for i in bad.index[:3]
+    ]
+    return {"rows": int(len(rows)), "breaks": int(len(bad)), "examples": examples}
 
 
 def _cell(value: Any) -> str:
@@ -310,6 +379,43 @@ def from_docx_bytes(content: bytes) -> pd.DataFrame:
 
 MAX_PDF_PAGES = 60
 
+_PDF_DATE = re.compile(r"D?:?(\d{4})(\d{2})?(\d{2})?(\d{2})?(\d{2})?(\d{2})?")
+
+
+def _pdf_date(value: Any) -> str | None:
+    """'D:20260301120000+02'00'' -> '2026-03-01T12:00:00' (offset ignored; both dates use the same clock)."""
+    if isinstance(value, bytes):
+        value = value.decode("latin-1", "ignore")
+    m = _PDF_DATE.match(str(value or "").strip())
+    if not m:
+        return None
+    y, mo, d, h, mi, s = (int(g) if g else default for g, default in zip(m.groups(), (0, 1, 1, 0, 0, 0), strict=True))
+    try:
+        from datetime import datetime
+
+        return datetime(y, mo, d, h, mi, s).isoformat()
+    except ValueError:
+        return None
+
+
+def _meta_text(value: Any) -> str:
+    if isinstance(value, bytes):
+        value = value.decode("latin-1", "ignore")
+    return " ".join(str(value or "").split())[:120]
+
+
+def pdf_document_facts(content: bytes, meta: dict[str, Any]) -> dict[str, Any]:
+    """What the file itself says about how it was made, for the edited-document check."""
+    return {
+        "kind": "pdf",
+        "producer": _meta_text(meta.get("Producer")),
+        "creator": _meta_text(meta.get("Creator")),
+        "created": _pdf_date(meta.get("CreationDate")),
+        "modified": _pdf_date(meta.get("ModDate")),
+        # Each incremental save appends a new end-of-file marker.
+        "saves": content.count(b"%%EOF"),
+    }
+
 
 def from_pdf_bytes(content: bytes) -> pd.DataFrame:
     try:
@@ -327,8 +433,10 @@ def from_pdf_bytes(content: bytes) -> pd.DataFrame:
             ruled += page.extract_tables()
             text_aligned += page.extract_tables({"vertical_strategy": "text", "horizontal_strategy": "text"})
         has_text = any((page.extract_text() or "").strip() for page in pdf.pages[:3])
+        meta = dict(pdf.metadata or {})
     finally:
         pdf.close()
+    document = pdf_document_facts(content, meta)
     if not has_text:
         raise IngestError(
             "This PDF looks like a scanned image. Send the statement your bank or wallet exports as PDF, Excel or CSV."
@@ -336,9 +444,11 @@ def from_pdf_bytes(content: bytes) -> pd.DataFrame:
     # Prefer tables drawn with lines; fall back to columns lined up with spaces.
     for candidate in (ruled, text_aligned):
         try:
-            return _from_tables(candidate, "PDF")
+            frame = _from_tables(candidate, "PDF")
         except IngestError:
             continue
+        frame.attrs["document"] = document
+        return frame
     raise IngestError(
         "I couldn't find a transaction table in this PDF. It needs a header row with a date column "
         "and an amount column (or money-in and money-out columns)."

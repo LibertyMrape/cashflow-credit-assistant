@@ -10,6 +10,7 @@ import type {
   OrgSettings,
   PortfolioSummary,
   PortfolioTrends,
+  RepaymentStatus,
   ProfileUpdate,
   SampleSummary,
   Schedule,
@@ -127,6 +128,8 @@ export const api = {
   createFromUpload: (form: FormData) => call<Application>("/api/applications/upload", { method: "POST", body: form }),
   decide: (id: string, body: { action: DecisionAction; amount?: number; tenor_months?: number; reason?: string }) =>
     call<{ application: Application; whatsapp: Record<string, unknown> }>(`/api/applications/${enc(id)}/decision`, json(body)),
+  recordRepayment: (id: string, status: RepaymentStatus, note?: string) =>
+    call<Application>(`/api/applications/${enc(id)}/repayment`, json({ status, note: note || null })),
   callbackDone: (id: string) => call<Application>(`/api/applications/${enc(id)}/callback/done`, { method: "POST" }),
   audit: (id: string) => call<AuditEvent[]>(`/api/applications/${enc(id)}/audit`),
   schedule: (id: string) => call<Schedule>(`/api/applications/${enc(id)}/schedule`),

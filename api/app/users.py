@@ -246,7 +246,7 @@ def create_user(body: UserCreate) -> User:
             if db.get_user_by_email(conn, body.email):
                 raise UserError("An account with that email already exists.", 409)
             user_id = db.insert_user(conn, record)
-    except sqlite3.IntegrityError:  # lost a race with another create
+    except db.IntegrityError:  # lost a race with another create
         raise UserError("An account with that email already exists.", 409) from None
     return get_user(user_id)
 

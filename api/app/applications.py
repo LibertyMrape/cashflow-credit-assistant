@@ -21,6 +21,7 @@ import math
 import re
 import threading
 import uuid
+from dataclasses import asdict
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
@@ -37,6 +38,9 @@ from .users import Role
 
 Status = Literal["in_review", "approved", "declined", "referred", "disbursed", "withdrawn"]
 Action = Literal["approve", "decline", "refer", "disburse", "withdraw"]
+# How a disbursed loan is doing. Recorded by officers; this is the data that later re-fits the scorecard.
+RepaymentStatus = Literal["current", "late", "defaulted", "repaid"]
+AT_RISK = {"late", "defaulted"}
 
 TRANSITIONS: dict[str, set[str]] = {
     "in_review": {"approve", "decline", "refer", "withdraw"},
@@ -105,6 +109,10 @@ class Application(ApplicationSummary):
     allowed_actions: list[str]
     assessment: Assessment
     permissions: Permissions | None = None
+    repayment_status: RepaymentStatus | None = None
+    repayment_note: str | None = None
+    repayment_updated_at: str | None = None
+    repayment_updated_by: str | None = None
 
 
 class AuditEvent(BaseModel):
@@ -202,6 +210,21 @@ class Simulation(BaseModel):
     currency: str
 
 
+class RepaymentIn(BaseModel):
+    status: RepaymentStatus
+    note: str | None = Field(default=None, max_length=500)
+
+
+class RepaymentBook(BaseModel):
+    """Outcomes of disbursed loans. Portfolio at risk is the share of disbursed value that is late or defaulted."""
+
+    disbursed_loans: int
+    tracked_loans: int
+    by_status: dict[str, int]
+    at_risk_amount: float
+    portfolio_at_risk: float
+
+
 class PortfolioSummary(BaseModel):
     total_applications: int
     by_status: dict[str, int]
@@ -213,6 +236,7 @@ class PortfolioSummary(BaseModel):
     callbacks_requested: int
     score_distribution: dict[str, int]
     whatsapp_conversations: int
+    repayments: RepaymentBook | None = None
 
 
 # ---------------------------------------------------------------- helpers
@@ -277,6 +301,10 @@ def _full(row: dict[str, Any]) -> Application:
         is_override=_is_override(row),
         allowed_actions=sorted(TRANSITIONS.get(row["status"], set())),
         assessment=Assessment.model_validate_json(row["assessment_json"]),
+        repayment_status=row.get("repayment_status"),
+        repayment_note=row.get("repayment_note"),
+        repayment_updated_at=row.get("repayment_updated_at"),
+        repayment_updated_by=row.get("repayment_updated_by"),
     )
 
 
@@ -480,6 +508,86 @@ def clear_callback(app_id: str, actor: str, actor_role: str | None = None) -> Ap
     return get_application(app.id)
 
 
+def record_repayment(app_id: str, body: RepaymentIn, actor: str, actor_role: str | None = None) -> Application:
+    """Record how a disbursed loan is doing. Moving a loan to defaulted needs a note."""
+    app = get_application(app_id)
+    if app.status != "disbursed":
+        raise ApplicationError("Repayments can only be recorded on a disbursed loan.", 409)
+    note = (body.note or "").strip() or None
+    if body.status == "defaulted" and len(note or "") < MIN_REASON_CHARS:
+        raise ApplicationError(f"Say what happened in at least {MIN_REASON_CHARS} characters before marking a default.")
+    with db.connect() as conn:
+        db.update_application(
+            conn,
+            app.id,
+            repayment_status=body.status,
+            repayment_note=note,
+            repayment_updated_at=db.now(),
+            repayment_updated_by=actor,
+        )
+        db.add_audit(
+            conn,
+            app.id,
+            actor,
+            "repayment",
+            {"from": app.repayment_status, "to": body.status, "note": note},
+            actor_role=actor_role,
+        )
+    return get_application(app.id)
+
+
+def repayment_book(rows: list[dict[str, Any]]) -> RepaymentBook:
+    disbursed = [r for r in rows if r["status"] == "disbursed"]
+    counts = {s: 0 for s in ("untracked", "current", "late", "defaulted", "repaid")}
+    for r in disbursed:
+        counts[r.get("repayment_status") or "untracked"] += 1
+    total = sum(r["approved_amount"] or 0 for r in disbursed if r.get("repayment_status") != "repaid")
+    at_risk = sum(r["approved_amount"] or 0 for r in disbursed if r.get("repayment_status") in AT_RISK)
+    return RepaymentBook(
+        disbursed_loans=len(disbursed),
+        tracked_loans=len(disbursed) - counts["untracked"],
+        by_status=counts,
+        at_risk_amount=round(at_risk, 2),
+        portfolio_at_risk=round(at_risk / total, 4) if total else 0.0,
+    )
+
+
+OUTCOME_COLUMNS = [
+    "reference",
+    "created_at",
+    "decided_at",
+    "currency",
+    "score",
+    "band",
+    "probability_of_default",
+    "fraud_risk",
+    "model_decision",
+    "approved_amount",
+    "approved_tenor",
+    "repayment_status",
+    "repayment_updated_at",
+]
+
+
+def outcomes() -> tuple[list[str], list[list[Any]]]:
+    """One row per disbursed loan with its score, features and outcome: the training set for re-fitting weights.
+
+    No names or phone numbers: the reference is enough to trace a row back inside the console.
+    """
+    with db.connect() as conn:
+        rows = [r for r in db.list_applications(conn, limit=100_000) if r["status"] == "disbursed"]
+    feature_names: list[str] = []
+    data: list[list[Any]] = []
+    for r in sorted(rows, key=lambda r: r["created_at"]):
+        assessment = Assessment.model_validate_json(r["assessment_json"])
+        features = asdict(assessment.features)
+        if not feature_names:
+            feature_names = sorted(k for k, v in features.items() if isinstance(v, int | float))
+        base = {**r, "probability_of_default": assessment.score.probability_of_default}
+        data.append([base.get(c) for c in OUTCOME_COLUMNS] + [features.get(f) for f in feature_names])
+    return OUTCOME_COLUMNS + feature_names, data
+
+
 def record_event(
     app_id: str, actor: str, action: str, detail: dict | None = None, actor_role: str | None = None
 ) -> None:
@@ -634,6 +742,7 @@ def portfolio_summary() -> PortfolioSummary:
         callbacks_requested=sum(1 for r in rows if r["needs_callback"]),
         score_distribution=dist,
         whatsapp_conversations=wa,
+        repayments=repayment_book(rows),
     )
 
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -9,7 +10,29 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app import auth, db, ingest, users  # noqa: E402
+from app.config import reset_settings  # noqa: E402
 from app.synth import generate_merchant  # noqa: E402
+
+# Run the whole suite against Postgres too:  CCA_TEST_DATABASE_URL=postgresql://... pytest
+# Each test starts from an empty schema, as it would with its own fresh SQLite file.
+_PG_TEST_URL = os.getenv("CCA_TEST_DATABASE_URL", "")
+
+
+@pytest.fixture(autouse=True)
+def _postgres_when_requested(monkeypatch):
+    if not _PG_TEST_URL:
+        yield
+        return
+    import psycopg
+
+    with psycopg.connect(_PG_TEST_URL, autocommit=True) as conn:
+        conn.execute("DROP SCHEMA IF EXISTS public CASCADE")
+        conn.execute("CREATE SCHEMA public")
+    monkeypatch.setenv("DATABASE_URL", _PG_TEST_URL)
+    reset_settings()
+    db.reset_cache()
+    yield
+    db.reset_cache()
 
 
 def make_df(rows: list[tuple]) -> pd.DataFrame:

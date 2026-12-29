@@ -13,8 +13,14 @@ constants so they are easy to tune.
 | `structuring` | Splitting payments to stay under a limit | ≥ 4 amounts in [900, 1,000) within 7 days | high if ≥ 8, else medium |
 | `night_bursts` | Account takeover / mule activity | ≥ 10 transactions between 00:00–05:00 and either ≥ 5% of all activity or ≥ 3 nights with 5+ transactions | high if ≥ 20% or ≥ 5 burst nights, else medium |
 | `anomalous_days` | Anything unusual the rules did not anticipate | Isolation Forest anomaly score ≥ 0.66 on a per-day profile | medium if ≥ 8 days, else low |
+| `balance_breaks` | Amounts typed over or rows deleted in a statement | The statement has a running-balance column and a row's balance ≠ previous balance ± amount (2 cent tolerance; oldest-first and newest-first both tried) | high if ≥ 2 breaks and ≥ 5% of rows, else low |
+| `edited_document` | A PDF changed after the bank or wallet produced it | Producer or Creator names a PDF editor (iLovePDF, Smallpdf, Sejda, Word, Acrobat Pro…), or the last save is more than 10 minutes after creation; repeated saves are noted | high if an editor **and** a later save, medium if either, low if only repeated saves |
 
 Generic counterparties (`UNKNOWN`, `WALK-IN`, `CASH`) are excluded from the counterparty-based rules.
+
+The last two rules look at the statement **file**, not the transactions, so they only run on uploads: `balance_breaks` needs a
+balance column, `edited_document` needs a PDF. A PDF's metadata can be stripped or faked, so a clean result is not proof
+that a statement is genuine; a flag is a reason to ask for the statement straight from the bank.
 
 ## Isolation Forest (machine-learning check)
 
