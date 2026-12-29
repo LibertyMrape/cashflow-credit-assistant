@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import logging
 import os
 
@@ -326,6 +328,35 @@ def application_decide(app_id: str, body: apps.DecisionIn, who: Principal = Depe
 def application_callback_done(app_id: str, who: Principal = Depends(require_writer)) -> apps.Application:
     """Mark a merchant's call-back request as handled."""
     return with_permissions(who, apps.clear_callback(app_id, who.name, actor_role=who.role))
+
+
+@app.post(
+    "/api/applications/{app_id}/repayment",
+    response_model=apps.Application,
+    tags=["applications"],
+    dependencies=[Depends(ensure_seeded)],
+)
+def application_repayment(
+    app_id: str, body: apps.RepaymentIn, who: Principal = Depends(require_writer)
+) -> apps.Application:
+    """Record how a disbursed loan is doing: current, late, defaulted (needs a note) or repaid."""
+    return with_permissions(who, apps.record_repayment(app_id, body, who.name, actor_role=who.role))
+
+
+@app.get("/api/outcomes.csv", tags=["applications"], dependencies=signed_in)
+def outcomes_csv() -> Response:
+    """Disbursed loans with score, features and repayment outcome, for re-fitting the scorecard. No names or phones."""
+    header, rows = apps.outcomes()
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(header)
+    for row in rows:
+        writer.writerow(["'" + v if isinstance(v, str) and v[:1] in "=+-@" else v for v in row])
+    return Response(
+        buf.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="loan-outcomes.csv"'},
+    )
 
 
 @app.get(

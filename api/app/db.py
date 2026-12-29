@@ -133,6 +133,11 @@ CREATE TABLE IF NOT EXISTS settings (
 # tables alone, so each one is added here when missing (cheap, idempotent).
 MIGRATIONS: list[tuple[str, str, str]] = [
     ("audit_events", "actor_role", "TEXT"),
+    # Repayment outcome of a disbursed loan: current | late | defaulted | repaid (NULL = not yet tracked).
+    ("applications", "repayment_status", "TEXT"),
+    ("applications", "repayment_note", "TEXT"),
+    ("applications", "repayment_updated_at", "TEXT"),
+    ("applications", "repayment_updated_by", "TEXT"),
 ]
 
 
