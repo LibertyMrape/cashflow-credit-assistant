@@ -9,7 +9,7 @@
 [![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
-[![Tests](https://img.shields.io/badge/tests-168%20passing-brightgreen)](api/tests)
+[![Tests](https://img.shields.io/badge/tests-189%20passing-brightgreen)](api/tests)
 
 **[▶ Try the live demo](https://cashflow-credit-assistant.vercel.app)** · [API docs](https://cashflow-credit-api.vercel.app/docs)
 
@@ -42,6 +42,7 @@ This project turns that data into a lending decision a loan officer can trust *a
 | ⚖️ **Decisions with guard rails** | Approve, decline, refer, disburse or withdraw. Going beyond the model needs a written reason and is flagged as an override; the 1.5× sales exposure limit cannot be overridden. |
 | 🔍 **What-if simulator** | Try another amount or tenor and see each affordability check pass or fail before deciding. |
 | 📅 **Repayment schedule** | Month-by-month amortisation for the approved terms. |
+| 📉 **Repayment outcomes** | Mark disbursed loans paying on time, late, defaulted (with a note) or repaid. The overview shows portfolio at risk; `/api/outcomes.csv` exports score, features and outcome per loan, without names or phones, for re-fitting the scorecard. |
 | 🧾 **Audit trail** | Every action, who took it, when and why, including WhatsApp consent and notifications. Printable report. |
 | 🌗 **Mature UI** | Design tokens, light and dark themes, keyboard and screen-reader friendly, responsive down to phones. |
 
@@ -176,7 +177,9 @@ npm install
 npm run dev                        # http://localhost:3000
 ```
 
-Configuration lives in [`.env.example`](.env.example). Everything works **offline with no API keys**: the console opens
+Configuration lives in [`.env.example`](.env.example). Data is kept in SQLite by default; set `DATABASE_URL` to a
+Postgres connection string for any hosted deployment (on Vercel each instance has its own throwaway SQLite file, so
+without it applications do not persist). [docs/DEPLOY.md](docs/DEPLOY.md) has the pilot checklist. Everything works **offline with no API keys**: the console opens
 with five demo applications and the WhatsApp bot runs in simulator mode. Set `OPENAI_API_KEY` only if you want the
 LLM-written merchant explanation. If the API runs elsewhere, set `API_URL` for the web server. The console keeps the sign-in in an http-only
 `cca_session` cookie that is Secure outside development (`SESSION_COOKIE_SECURE=false` allows plain-HTTP intranet installs).
@@ -202,7 +205,7 @@ A `Makefile` wraps the common commands: `make setup`, `make api`, `make web`, `m
 ### Tests & checks
 
 ```bash
-cd api && pytest                    # 151 tests: engine, fraud rules, officer workflow, accounts and permissions, WhatsApp
+cd api && pytest                    # 189 tests (add CCA_TEST_DATABASE_URL=postgresql://... to run them on Postgres too): engine, fraud rules, officer workflow, accounts and permissions, WhatsApp
 cd api && ruff check . && ruff format --check .
 cd web && npm run lint && npm run build
 ```
@@ -296,7 +299,7 @@ cashflow-credit-assistant/
 │   │                     console (applications · db · security · config · main)
 │   │   └── whatsapp/     bot · providers (simulator, Meta, Twilio)
 │   ├── scripts/          generate_samples.py
-│   └── tests/            pytest suite (168 tests)
+│   └── tests/            pytest suite (189 tests)
 ├── web/                  Next.js 16 officer console (App Router, TypeScript, Tailwind 4, Recharts)
 ├── data/samples/         synthetic merchant CSVs + index.json
 ├── docs/                 SCORING.md · FRAUD_RULES.md · WHATSAPP.md · screenshots/
@@ -316,7 +319,8 @@ cashflow-credit-assistant/
 - [x] WhatsApp assistant for merchants (simulator, Meta Cloud API, Twilio)
 - [x] Repayment schedule and what-if simulation
 - [ ] Officer sign-in with roles (maker and checker) instead of shared API keys
-- [ ] Postgres storage for multi-instance hosting
+- [x] Postgres storage for multi-instance hosting (`DATABASE_URL`)
+- [x] Repayment outcomes, portfolio at risk and an outcomes export for re-fitting
 - [ ] Merchant-facing narrative in local languages (Shona, Swahili, Ndebele, …)
 
 ## Disclaimer

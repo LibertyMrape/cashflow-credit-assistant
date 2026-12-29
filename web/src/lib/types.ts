@@ -151,6 +151,22 @@ export interface Application extends ApplicationSummary {
   assessment: Assessment;
   /** What the signed-in user may do with this application (docs/ACCOUNTS.md). */
   permissions?: ApplicationPermissions;
+  /** How a disbursed loan is doing; null until an officer records it. */
+  repayment_status?: RepaymentStatus | null;
+  repayment_note?: string | null;
+  repayment_updated_at?: string | null;
+  repayment_updated_by?: string | null;
+}
+
+export type RepaymentStatus = "current" | "late" | "defaulted" | "repaid";
+
+export interface RepaymentBook {
+  disbursed_loans: number;
+  tracked_loans: number;
+  by_status: Record<string, number>;
+  at_risk_amount: number;
+  /** Share (0 to 1) of outstanding disbursed value that is late or defaulted. */
+  portfolio_at_risk: number;
 }
 
 export interface ApplicationPermissions {
@@ -246,6 +262,7 @@ export interface PortfolioSummary {
   callbacks_requested: number;
   score_distribution: Record<string, number>;
   whatsapp_conversations: number;
+  repayments?: RepaymentBook | null;
 }
 
 export interface WaMessage {

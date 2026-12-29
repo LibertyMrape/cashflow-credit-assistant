@@ -177,7 +177,11 @@ export function Overview() {
               value={money(t.current.approved_volume, "USD")}
               delta={countDelta(t.current.approved_volume, t.previous.approved_volume, against)}
               spark={t.points.map((p) => p.approved_volume)}
-              hint={`${money(s.disbursed_volume, "USD")} disbursed to date`}
+              hint={
+                s.repayments?.tracked_loans
+                  ? `${money(s.disbursed_volume, "USD")} disbursed · ${pct(s.repayments.portfolio_at_risk)} at risk`
+                  : `${money(s.disbursed_volume, "USD")} disbursed to date`
+              }
               icon={<Banknote />}
             />
             <Kpi
