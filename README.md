@@ -61,7 +61,7 @@ This project turns that data into a lending decision a loan officer can trust *a
 | 📥 **Flexible ingestion** | PDF, Excel, Word, CSV or JSON from bank and mobile-money statements or sales logs. Recognises common column names (`date`/`time`, `type`=credit/debit, signed amounts, `customer`/`msisdn`…). |
 | 🧮 **Transparent scorecard** | Additive logistic scorecard over nine cash-flow factors: every point is attributable, monotonic by construction (tested). |
 | 💰 **Safe loan sizing** | Instalment ≤ 30% of median net cash flow, worst-month stress test, exposure limit, risk-based tenor and price. |
-| 🚩 **Fraud detection** | Six explainable rules plus an Isolation Forest over daily behaviour; high risk turns an offer into a manual referral. |
+| 🚩 **Fraud detection** | Six explainable rules on the transactions, two on the statement file (running balances that don't add up, PDFs saved by an editor), plus an Isolation Forest over daily behaviour; high risk turns an offer into a manual referral. |
 | ✍️ **Merchant narrative** | Plain-language explanation that works offline; optionally rewritten by an LLM if `OPENAI_API_KEY` is set. |
 | 🔐 **Security** | Optional officer API keys, rate limits, signed webhooks, security headers, request ids, no PII in logs. |
 

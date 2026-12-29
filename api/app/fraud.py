@@ -1,14 +1,17 @@
 """Fraud and anomaly detection.
 
 Six transparent rules catch well-known manipulation patterns in
-mobile-money histories, and an Isolation Forest over daily activity
-profiles surfaces anything unusual the rules did not anticipate. Every
-flag carries a plain-language explanation and the evidence behind it.
+mobile-money histories, two more check the statement file itself (running
+balances that don't add up, and PDFs saved by an editing tool), and an
+Isolation Forest over daily activity profiles surfaces anything unusual the
+rules did not anticipate. Every flag carries a plain-language explanation
+and the evidence behind it.
 """
 
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
+from datetime import datetime
 
 import numpy as np
 import pandas as pd
@@ -36,6 +39,33 @@ NIGHT_MIN_TX = 10
 NIGHT_BURST_TX = 5  # overnight transactions that make a single night a "burst"
 NIGHT_MIN_BURSTS = 3
 ANOMALY_SCORE_CUTOFF = 0.66  # isolation-forest anomaly score (0.5 = normal, 1 = extreme)
+
+BALANCE_BREAK_SHARE = 0.05  # share of rows whose running balance doesn't follow from the amounts
+BALANCE_MIN_BREAKS = 2
+EDIT_GAP = 600  # seconds between a PDF's creation and its last save that count as a later edit
+# Tools people use to change a PDF after the bank or wallet produced it. Matched in Producer or Creator.
+PDF_EDITORS = (
+    "ilovepdf",
+    "smallpdf",
+    "sejda",
+    "pdfescape",
+    "pdf-xchange",
+    "foxit phantompdf",
+    "foxit pdf editor",
+    "nitro",
+    "pdfelement",
+    "wondershare",
+    "pdffiller",
+    "dochub",
+    "canva",
+    "photoshop",
+    "inkscape",
+    "libreoffice",
+    "microsoft® word",
+    "microsoft word",
+    "acrobat pro",
+    "acrobat standard",
+)
 
 SEVERITY_ORDER = {"low": 1, "medium": 2, "high": 3}
 
@@ -330,6 +360,71 @@ def detect_anomalous_days(df: pd.DataFrame, random_state: int = 42) -> FraudFlag
     )
 
 
+def detect_balance_breaks(df: pd.DataFrame) -> FraudFlag | None:
+    check = df.attrs.get("balance_check")
+    if not check or not check["breaks"]:
+        return None
+    share = check["breaks"] / max(check["rows"] - 1, 1)
+    serious = check["breaks"] >= BALANCE_MIN_BREAKS and share >= BALANCE_BREAK_SHARE
+    return FraudFlag(
+        rule="balance_breaks",
+        title="Running balance doesn't add up",
+        severity="high" if serious else "low",
+        explanation=(
+            f"On {check['breaks']} of {check['rows']} rows the balance does not equal the previous balance "
+            "plus or minus the amount. Genuine statements always add up; rows that don't suggest amounts "
+            "were typed over or rows were removed."
+            + ("" if serious else " A single break can be a bank rounding or a page split, so check it by eye.")
+        ),
+        evidence=list(check.get("examples", [])),
+        count=int(check["breaks"]),
+    )
+
+
+def _seconds_between(a: str | None, b: str | None) -> float | None:
+    if not a or not b:
+        return None
+    try:
+        return (datetime.fromisoformat(b) - datetime.fromisoformat(a)).total_seconds()
+    except ValueError:
+        return None
+
+
+def detect_edited_document(df: pd.DataFrame) -> FraudFlag | None:
+    doc = df.attrs.get("document") or {}
+    if doc.get("kind") != "pdf":
+        return None
+    evidence: list[str] = []
+    severity = "low"
+    made_with = f"{doc.get('producer', '')} {doc.get('creator', '')}".lower()
+    editor = next((name for name in PDF_EDITORS if name in made_with), None)
+    if editor:
+        severity = "medium"
+        evidence.append(f"Made or saved with: {(doc.get('producer') or doc.get('creator'))}")
+    gap = _seconds_between(doc.get("created"), doc.get("modified"))
+    if gap is not None and gap > EDIT_GAP:
+        severity = "medium"
+        evidence.append(f"Created {doc['created']}, last changed {doc['modified']}")
+    if doc.get("saves", 0) > 1:
+        evidence.append(f"Saved {doc['saves']} times (each save after the first adds a new section to the file)")
+    if not evidence:
+        return None
+    if editor and gap is not None and gap > EDIT_GAP:
+        severity = "high"
+    return FraudFlag(
+        rule="edited_document",
+        title="Statement file may have been edited",
+        severity=severity,
+        explanation=(
+            "The PDF's own details show it was changed after it was first made, or made with a PDF editor rather "
+            "than exported by the bank or wallet. Ask for the statement straight from the bank, or check it on "
+            "the bank's portal."
+        ),
+        evidence=evidence,
+        count=len(evidence),
+    )
+
+
 RULES = (
     detect_round_tripping,
     detect_pre_application_spike,
@@ -338,6 +433,8 @@ RULES = (
     detect_structuring,
     detect_night_activity,
     detect_anomalous_days,
+    detect_balance_breaks,
+    detect_edited_document,
 )
 
 
