@@ -9,7 +9,7 @@
 [![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
-[![Tests](https://img.shields.io/badge/tests-189%20passing-brightgreen)](api/tests)
+[![Tests](https://img.shields.io/badge/tests-194%20passing-brightgreen)](api/tests)
 
 **[▶ Try the live demo](https://cashflow-credit-assistant.vercel.app)** · [API docs](https://cashflow-credit-api.vercel.app/docs)
 
@@ -205,7 +205,7 @@ A `Makefile` wraps the common commands: `make setup`, `make api`, `make web`, `m
 ### Tests & checks
 
 ```bash
-cd api && pytest                    # 189 tests (add CCA_TEST_DATABASE_URL=postgresql://... to run them on Postgres too): engine, fraud rules, officer workflow, accounts and permissions, WhatsApp
+cd api && pytest                    # 194 tests (add CCA_TEST_DATABASE_URL=postgresql://... to run them on Postgres too): engine, fraud rules, officer workflow, accounts and permissions, WhatsApp
 cd api && ruff check . && ruff format --check .
 cd web && npm run lint && npm run build
 ```
@@ -299,7 +299,7 @@ cashflow-credit-assistant/
 │   │                     console (applications · db · security · config · main)
 │   │   └── whatsapp/     bot · providers (simulator, Meta, Twilio)
 │   ├── scripts/          generate_samples.py
-│   └── tests/            pytest suite (189 tests)
+│   └── tests/            pytest suite (194 tests)
 ├── web/                  Next.js 16 officer console (App Router, TypeScript, Tailwind 4, Recharts)
 ├── data/samples/         synthetic merchant CSVs + index.json
 ├── docs/                 SCORING.md · FRAUD_RULES.md · WHATSAPP.md · screenshots/
