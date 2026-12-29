@@ -116,6 +116,7 @@ def health() -> dict:
         "llm_enabled": bool(os.getenv("OPENAI_API_KEY")),
         "auth_enabled": s.auth_enabled,
         "database": database,
+        "database_engine": "postgres" if db.using_postgres() else "sqlite",
         "whatsapp_provider": s.whatsapp_provider,
         "demo_accounts": _demo_accounts(),
     }
